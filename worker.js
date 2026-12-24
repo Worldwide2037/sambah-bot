@@ -9,13 +9,9 @@ const CHAT_ID_SAMBAH_A = "4652272518";
 const CHAT_ID_ETTELA_A = "4491248758";
 const CHAT_ID_HAMALAT = "5681028578";
 const CHAT_ID_DOORHAMI = "6023524639";
-const CHAT_ID_VORUDI = "5559869385";
-const CHAT_ID_AMIRALI = "4853834278";
-const CHAT_ID_MAJID = "5422739931";
-const CHAT_ID_TITAP = "5562715565";
 
 const BLOCKED_ROBOTS = ["940993529"];
-const BOT_ADMINS = ["724704269", "566594483", "2065233217"];
+const BOT_ADMINS = ["724704269", "522059458", "203766224", "1456541502", "1353856174", "1304636836"];
 
 const CHATS_INFO = {
   [CHAT_ID_NEW_CHANNEL]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐂𝐥𝐚𝐧 𝐍𝐞𝐰𝐬𓆃",
@@ -24,11 +20,7 @@ const CHATS_INFO = {
   [CHAT_ID_SAMBAH_A]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐀)",
   [CHAT_ID_ETTELA_A]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐀)",
   [CHAT_ID_HAMALAT]: "⚔️𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬⚔️",
-  [CHAT_ID_DOORHAMI]: "💎𝐒𝐀𝐌𝐁𝐀𝐇 𝐊𝐀𝐃𝐄𝐇💎",
-  [CHAT_ID_VORUDI]: "🚷𝐒𝐚𝐦𝐛𝐚 𝐒𝐞𝐜𝐮𝐫𝐢𝐭𝐲🚷",
-  [CHAT_ID_AMIRALI]: "𝐀𝐦𝐢𝐫𝐀𝐥𝐢 𝐂𝐡𝐚𝐭",
-  [CHAT_ID_MAJID]: "𝐌𝐚𝐣𝐢𝐝 𝐂𝐡𝐚𝐭",
-  [CHAT_ID_TITAP]: "𝐓𝐢𝐭𝐚𝐩 𝐂𝐡𝐚𝐭"
+  [CHAT_ID_DOORHAMI]: "𓄂𝐆𝐑𝐎𝐔𝐏 𝐌𝐀𝐅𝐈𝐀 𝐒𝐀𝐌𝐁𝐀𝐇𓆃",
 };
 const ALLOWED_CHATS = Object.keys(CHATS_INFO);
 
@@ -40,10 +32,6 @@ const FALLBACK_LINKS = {
   [CHAT_ID_ETTELA_A]: "https://ble.ir/join/B8uevmTQKm",
   [CHAT_ID_HAMALAT]: "https://ble.ir/join/AdxNvDCS8b",
   [CHAT_ID_DOORHAMI]: "https://ble.ir/join/BLpdsfohEX",
-  [CHAT_ID_VORUDI]: "https://ble.ir/join/43dKfW5Xba",
-  [CHAT_ID_AMIRALI]: "https://ble.ir/join/HybQWwaPKA",
-  [CHAT_ID_MAJID]: "https://ble.ir/join/3hFtqGeiu7",
-  [CHAT_ID_TITAP]: "https://ble.ir/join/46FHFt2eR9"
 };
 
 const PV_WELCOME_TEXT = `درود ✨
@@ -137,7 +125,7 @@ async function getWelcomeKeyboard(env, linksLocked) {
   const l1 = await getLink(env, CHAT_ID_SAMBAH_B);
   const l2 = await getLink(env, CHAT_ID_ETTELA_B);
   const l3 = await getLink(env, CHAT_ID_HAMALAT);
-  const l4 = await getLink(env, CHAT_ID_DOORHAMI);
+  const l4 = "https://ble.ir/GROUPMAFIASAMBAH";
   return JSON.stringify({
     inline_keyboard: [
       [{ text: "💬 𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)", url: l1 }],
@@ -149,24 +137,16 @@ async function getWelcomeKeyboard(env, linksLocked) {
 }
 
 async function getLinksKeyboard(env) {
-  const c = CHAT_ID_NEW_CHANNEL, b = CHAT_ID_SAMBAH_B, eb = CHAT_ID_ETTELA_B,
-        a = CHAT_ID_SAMBAH_A, ea = CHAT_ID_ETTELA_A, h = CHAT_ID_HAMALAT,
-        v = CHAT_ID_VORUDI, am = CHAT_ID_AMIRALI, ma = CHAT_ID_MAJID, ti = CHAT_ID_TITAP;
+  const c = CHAT_ID_NEW_CHANNEL, b = CHAT_ID_SAMBAH_B, eb = CHAT_ID_ETTELA_B, h = CHAT_ID_HAMALAT;
   return JSON.stringify({
     inline_keyboard: [
       [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐂𝐥𝐚𝐧 𝐍𝐞𝐰𝐬𓆃", url: await getLink(env, c) }],
       [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)", url: await getLink(env, b) }],
       [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐁)", url: await getLink(env, eb) }],
-      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐀)", url: await getLink(env, a) }],
-      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐀)", url: await getLink(env, ea) }],
       [{ text: "⚔️𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬⚔️", url: await getLink(env, h) }],
-      [{ text: "💎𝐒𝐀𝐌𝐁𝐀𝐇 𝐊𝐀𝐃𝐄𝐇💎", url: "https://ble.ir/SAMBAHKADEH" }],
-      [{ text: "🚷𝐒𝐚𝐦𝐛𝐚 𝐒𝐞𝐜𝐮𝐫𝐢𝐭𝐲🚷", url: await getLink(env, v) }],
-      [{ text: "𝐀𝐦𝐢𝐫𝐀𝐥𝐢 𝐂𝐡𝐚𝐭", url: await getLink(env, am) }],
-      [{ text: "𝐌𝐚𝐣𝐢𝐝 𝐂𝐡𝐚𝐭", url: await getLink(env, ma) }],
-      [{ text: "𝐓𝐢𝐭𝐚𝐩 𝐂𝐡𝐚𝐭", url: await getLink(env, ti) }],
+      [{ text: "𓄂𝐆𝐑𝐎𝐔𝐏 𝐌𝐀𝐅𝐈𝐀 𝐒𝐀𝐌𝐁𝐀𝐇𓆃", url: "https://ble.ir/GROUPMAFIASAMBAH" }],
       [{ text: "𓄂𝐎𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐒𝐀𝐌𝐁𝐀𝐇 𝐂𝐨𝐥𝐨𝐧𝐲 𝐁𝐨𝐭𓆃", url: "https://ble.ir/SAMBAHBot" }],
-      [{ text: "💎𝐒𝐀𝐌𝐁𝐀𝐇𝐊𝐀𝐃𝐄𝐇𝐁𝐨𝐭💎", url: "https://ble.ir/SAMBAHKADEHBot" }]
+      [{ text: "𝐌𝐀𝐅𝐈𝐀𝐒𝐀𝐌𝐁𝐀𝐇𝐁𝐎𝐓", url: "https://ble.ir/MAFIASAMBAHBOT" }]
     ]
   });
 }
@@ -419,8 +399,10 @@ export default {
                   if (r.ok) success++;
                 }
               } else {
-                const r = await sendRequest("sendMessage", { chat_id: st.target, text: msg.text });
-                if (r.ok) success++;
+                if (Object.prototype.hasOwnProperty.call(CHATS_INFO, st.target)) {
+                  const r = await sendRequest("sendMessage", { chat_id: st.target, text: msg.text });
+                  if (r.ok) success++;
+                }
               }
               delete adminStates[user_id];
               await setKV(env, "admin_states", adminStates);
@@ -475,7 +457,6 @@ export default {
             const current = await getKV(env, "current_links", FALLBACK_LINKS);
             let report = "🔗 **گزارش:**\n\n";
             for (const c_id in CHATS_INFO) {
-              if (c_id === CHAT_ID_NEW_CHANNEL) continue;
               if (current[c_id]) {
                 await sendRequest("revokeChatInviteLink", { chat_id: c_id, invite_link: current[c_id] });
               }
@@ -618,7 +599,14 @@ export default {
           const kb = Object.entries(CHATS_INFO).map(([cid, cname]) => [{ text: cname, callback_data: `broadcast_${cid}` }]);
           await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کدوم گپ؟", reply_markup: JSON.stringify({ inline_keyboard: kb }) });
         } else if (data.startsWith("broadcast_")) {
-          const target_cid = data.split("_")[1];
+          const target_cid = data.slice("broadcast_".length);
+          if (!Object.prototype.hasOwnProperty.call(CHATS_INFO, target_cid)) {
+            await sendRequest("sendMessage", {
+              chat_id: user_id,
+              text: "❌ این گروه در فهرست گروه‌های مجاز نیست."
+            });
+            return new Response("OK");
+          }
           adminStates[user_id] = { step: "get_broadcast_text", target: target_cid };
           await setKV(env, "admin_states", adminStates);
           await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });

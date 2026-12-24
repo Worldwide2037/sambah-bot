@@ -8,7 +8,7 @@ from game import games, get_board_keyboard, check_winner
 
 # 🔐 گرفتن آیدی خود ربات
 me = send_request("getMe")
-BOT_ID = str(me["result"]["id"]) if me.get("ok") else ""
+BOT_ID = '136040184:M2uohlW3irFuHQZO22LFjJlk8WVLeJ3oq-o'
 
 # 🆕 متغیرهای استیت برای سیستم گزارش
 WAITING_FOR_REPORT = {} 

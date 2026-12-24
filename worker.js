@@ -111,13 +111,34 @@ async function getKV(env, key, def = {}) {
 async function setKV(env, key, val) {
   try {
     await env.BALE_KV.put(key, JSON.stringify(val));
-  } catch {}
+    return true;
+  } catch (e) {
+    console.error("BALE KV WRITE FAILED:", key, String(e));
+    return false;
+  }
 }
 
 function isLinkTimeBlocked() {
   const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Tehran" }));
   const hour = now.getHours();
   return hour >= 23 || hour < 10;
+}
+
+function messageHasLink(msg) {
+  const entities = [
+    ...(msg.entities || []),
+    ...(msg.caption_entities || [])
+  ];
+
+  if (entities.some(e =>
+    e && (e.type === "url" || e.type === "text_link")
+  )) return true;
+
+  const content = [msg.text, msg.caption]
+    .filter(Boolean)
+    .join(" ");
+
+  return /(?:https?:\/\/|www\.)[^\s]+|\b(?:ble\.ir|t\.me|telegram\.me)\/[^\s]+|\b[a-z0-9][a-z0-9.-]*\.(?:com|net|org|ir|io|me|app|co)(?:\/[^\s]*)?/i.test(content);
 }
 
 async function getLink(env, chatId) {
@@ -271,6 +292,25 @@ export default {
         }
         if (msg.from?.is_bot || BLOCKED_ROBOTS.includes(user_id)) return new Response("OK");
 
+        // Link moderation: Sambah B only; admins are exempt
+        if (
+          chat_id === CHAT_ID_SAMBAH_B &&
+          !isAdmin(user_id) &&
+          (linksLocked || isLinkTimeBlocked()) &&
+          messageHasLink(msg)
+        ) {
+          const deleteResult = await sendRequest("deleteMessage", {
+            chat_id,
+            message_id: msg.message_id
+          });
+
+          if (!deleteResult.ok) {
+            console.error("LINK DELETE FAILED:", deleteResult);
+          }
+
+          return new Response("OK");
+        }
+
         if (isBanned(user_id)) {
           if (chat_id === user_id) {
             await sendRequest("sendMessage", {
@@ -376,20 +416,98 @@ export default {
           if (st && msg.text) {
             if (st.step === "waiting_for_ban_id") {
               const target = msg.text.trim();
-              if (!bannedUsers.includes(target)) bannedUsers.push(target);
-              await setKV(env, "banned", bannedUsers);
+
+              if (!/^\d+$/.test(target)) {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: "❌ آیدی باید عددی باشد. دوباره ارسال کنید:"
+                });
+                return new Response("OK");
+              }
+
+              if (!bannedUsers.includes(target)) {
+                bannedUsers.push(target);
+              }
+
+              const saved = await setKV(env, "banned", bannedUsers);
+
+              if (saved !== true) {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: "❌ ذخیره بن ربات ناموفق بود؛ عملیات متوقف شد."
+                });
+                return new Response("OK");
+              }
+
+              const groupBan = await sendRequest("banChatMember", {
+                chat_id: CHAT_ID_SAMBAH_B,
+                user_id: target
+              });
+
               delete adminStates[user_id];
-              await setKV(env, "admin_states", adminStates);
-              await sendRequest("sendMessage", { chat_id, text: `🚫 کاربر با آیدی \`${target}\` بن شد.`, parse_mode: "Markdown" });
+              const stateSaved = await setKV(env, "admin_states", adminStates);
+
+              let resultText = groupBan.ok
+                ? `🚫 کاربر ${target} از ربات و گروه سمباح B بن شد.`
+                : `⚠️ کاربر ${target} از ربات بن شد؛ اما بن گروه ناموفق بود: ${groupBan.description || groupBan.error || "خطای نامشخص"}`;
+
+              if (!stateSaved) {
+                resultText += "\n⚠️ ذخیره پاک‌سازی وضعیت مدیریت ناموفق بود.";
+              }
+
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: resultText
+              });
+
               return new Response("OK");
             }
             if (st.step === "waiting_for_unban_id") {
               const target = msg.text.trim();
-              bannedUsers = bannedUsers.filter(id => id !== target);
-              await setKV(env, "banned", bannedUsers);
+
+              if (!/^\d+$/.test(target)) {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: "❌ آیدی باید عددی باشد. دوباره ارسال کنید:"
+                });
+                return new Response("OK");
+              }
+
+              bannedUsers = bannedUsers.filter(
+                id => String(id) !== target
+              );
+
+              const saved = await setKV(env, "banned", bannedUsers);
+
+              if (saved !== true) {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: "❌ ذخیره آنبن ربات ناموفق بود."
+                });
+                return new Response("OK");
+              }
+
+              const groupUnban = await sendRequest("unbanChatMember", {
+                chat_id: CHAT_ID_SAMBAH_B,
+                user_id: target
+              });
+
               delete adminStates[user_id];
-              await setKV(env, "admin_states", adminStates);
-              await sendRequest("sendMessage", { chat_id, text: `✅ کاربر با آیدی \`${target}\` آنبن شد.`, parse_mode: "Markdown" });
+              const stateSaved = await setKV(env, "admin_states", adminStates);
+
+              let resultText = groupUnban.ok
+                ? `✅ کاربر ${target} از ربات و گروه سمباح B آنبن شد.`
+                : `⚠️ کاربر ${target} از ربات آنبن شد؛ اما آنبن گروه ناموفق بود: ${groupUnban.description || groupUnban.error || "خطای نامشخص"}`;
+
+              if (!stateSaved) {
+                resultText += "\n⚠️ ذخیره پاک‌سازی وضعیت مدیریت ناموفق بود.";
+              }
+
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: resultText
+              });
+
               return new Response("OK");
             }
             if (st.step === "waiting_for_video" && msg.video) {
@@ -431,6 +549,94 @@ export default {
               await sendRequest("sendMessage", { chat_id, text: `✅ به ${success} گپ ارسال شد.` });
               return new Response("OK");
             }
+          }
+        }
+
+        // SAMBAH_REPLY_UNBAN_INVITE_V1
+        // Admin-only commands, only in Sambah B group
+        if (
+          chat_id === CHAT_ID_SAMBAH_B &&
+          isAdmin(user_id) &&
+          msg.text &&
+          ["آنبن", "ان بن", "دعوت"].includes(msg.text.trim())
+        ) {
+          const command = msg.text.trim();
+          const replied = msg.reply_to_message;
+          const targetUser = replied?.from;
+          const targetId = targetUser?.id != null
+            ? String(targetUser.id)
+            : "";
+
+          if (!targetId || targetUser?.is_bot) {
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: "❌ باید روی پیام یک کاربر واقعی ریپلای کنی و دستور را بفرستی."
+            });
+            return new Response("OK");
+          }
+
+          if (command === "آنبن" || command === "ان بن") {
+            bannedUsers = bannedUsers.filter(
+              id => String(id) !== targetId
+            );
+
+            const saved = await setKV(env, "banned", bannedUsers);
+
+            if (saved !== true) {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: "❌ ذخیره آنبن در ربات ناموفق بود؛ عملیات متوقف شد."
+              });
+              return new Response("OK");
+            }
+
+            const groupResult = await sendRequest("unbanChatMember", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              user_id: targetId
+            });
+
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: groupResult.ok
+                ? `✅ کاربر ${targetId} از ربات و گروه آنبن شد.`
+                : `⚠️ کاربر ${targetId} از ربات آنبن شد؛ اما رفع بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
+            });
+
+            return new Response("OK");
+          }
+
+          if (command === "دعوت") {
+            if (isBanned(targetId)) {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: "⛔ این کاربر هنوز از ربات بن است؛ ابتدا او را آنبن کن."
+              });
+              return new Response("OK");
+            }
+
+            const inviteLink = await getLink(env, CHAT_ID_SAMBAH_B);
+
+            if (!inviteLink || !/^https?:\/\//i.test(inviteLink)) {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: "❌ دریافت لینک دعوت ناموفق بود."
+              });
+              return new Response("OK");
+            }
+
+            const pvResult = await sendRequest("sendMessage", {
+              chat_id: targetId,
+              text: `سلام ✨\n\nبرای ورود به گروه سمباح از لینک زیر استفاده کن:\n${inviteLink}`
+            });
+
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: pvResult.ok
+                ? `✅ لینک دعوت برای کاربر ${targetId} در PV ارسال شد.`
+                : `⚠️ ارسال پیام خصوصی به کاربر ${targetId} ناموفق بود.\nممکن است هنوز ربات را Start نکرده باشد یا دریافت پیام خصوصی را مسدود کرده باشد.\nجزئیات: ${pvResult.description || pvResult.error || "نامشخص"}`
+            });
+
+            return new Response("OK");
           }
         }
 
@@ -593,11 +799,21 @@ export default {
             await sendRequest("sendMessage", { chat_id: user_id, text: "✅ جغدی یافت نشد." });
           }
         } else if (data === "lock_links") {
-          await setKV(env, "links_locked", true);
-          await sendRequest("sendMessage", { chat_id: user_id, text: "🔒 لینک‌ها قفل شد." });
+          const saved = await setKV(env, "links_locked", true);
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: saved === true
+              ? "🔒 لینک‌ها قفل شد."
+              : "❌ ذخیره قفل لینک ناموفق بود."
+          });
         } else if (data === "unlock_links") {
-          await setKV(env, "links_locked", false);
-          await sendRequest("sendMessage", { chat_id: user_id, text: "🔓 لینک‌ها باز شد." });
+          const saved = await setKV(env, "links_locked", false);
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: saved === true
+              ? "🔓 لینک‌ها باز شد."
+              : "❌ ذخیره بازکردن لینک ناموفق بود."
+          });
         } else if (data === "admin_broadcast") {
           adminStates[user_id] = { step: "choose_target" };
           await setKV(env, "admin_states", adminStates);

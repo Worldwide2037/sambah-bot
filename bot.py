@@ -1,392 +1,628 @@
-import time
-import os
-import json
-import uuid
-from config import *
-from helpers import *
-from game import games, get_board_keyboard, check_winner
+// ================== CONFIG ==================
+const BOT_TOKEN = '136040184:M2uohlW3irFuHQZO22LFjJlk8WVLeJ3oq-o';
+const DEFAULT_VIDEO_ID = "2065233217:-3073941890575163648:1:ce0416637be3d079d78a0c4662b122844c174c1f29cc90d5";
+const CHAT_ID_NEW_CHANNEL = "4504156170";
+const CHAT_ID_SAMBAH_B = "4884670320";
+const CHAT_ID_ETTELA_B = "5900955714";
+const CHAT_ID_SAMBAH_A = "4652272518";
+const CHAT_ID_ETTELA_A = "4491248758";
+const CHAT_ID_HAMALAT = "5681028578";
+const CHAT_ID_DOORHAMI = "6023524639";
+const CHAT_ID_VORUDI = "5559869385";
+const CHAT_ID_AMIRALI = "4853834278";
+const CHAT_ID_MAJID = "5422739931";
+const CHAT_ID_TITAP = "5562715565";
 
-# 🔐 گرفتن آیدی خود ربات
-me = send_request("getMe")
-BOT_ID = '136040184:M2uohlW3irFuHQZO22LFjJlk8WVLeJ3oq-o'
+const BLOCKED_ROBOTS = ["940993529"];
+const BOT_ADMINS = ["724704269", "566594483", "2065233217"];
 
-# 🆕 متغیرهای استیت برای سیستم گزارش
-WAITING_FOR_REPORT = {} 
-WAITING_FOR_ADMIN_REPLY = {} 
-WAITING_FOR_USER_REPLY = {} 
-REPORTS_STORAGE = {} 
-report_counter = 0 
+const CHATS_INFO = {
+  [CHAT_ID_NEW_CHANNEL]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐂𝐥𝐚𝐧 𝐍𝐞𝐰𝐬𓆃",
+  [CHAT_ID_SAMBAH_B]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)",
+  [CHAT_ID_ETTELA_B]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐁)",
+  [CHAT_ID_SAMBAH_A]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐀)",
+  [CHAT_ID_ETTELA_A]: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐀)",
+  [CHAT_ID_HAMALAT]: "⚔️𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬⚔️",
+  [CHAT_ID_DOORHAMI]: "💎𝐒𝐀𝐌𝐁𝐀𝐇 𝐊𝐀𝐃𝐄𝐇💎",
+  [CHAT_ID_VORUDI]: "🚷𝐒𝐚𝐦𝐛𝐚 𝐒𝐞𝐜𝐮𝐫𝐢𝐭𝐲🚷",
+  [CHAT_ID_AMIRALI]: "𝐀𝐦𝐢𝐫𝐀𝐥𝐢 𝐂𝐡𝐚𝐭",
+  [CHAT_ID_MAJID]: "𝐌𝐚𝐣𝐢𝐝 𝐂𝐡𝐚𝐭",
+  [CHAT_ID_TITAP]: "𝐓𝐢𝐭𝐚𝐩 𝐂𝐡𝐚𝐭"
+};
+const ALLOWED_CHATS = Object.keys(CHATS_INFO);
 
-# 🎬 خواندن آیدی فیلم از فایل (اگه فایل نبود، از DEFAULT_VIDEO_ID استفاده میشه)
-saved_video_id = DEFAULT_VIDEO_ID
-if os.path.exists(VIDEO_CACHE_FILE):
-    with open(VIDEO_CACHE_FILE, 'r') as f:
-        file_content = f.read().strip()
-        if file_content:
-            saved_video_id = file_content
+const FALLBACK_LINKS = {
+  [CHAT_ID_NEW_CHANNEL]: "https://ble.ir/SambahClanNews",
+  [CHAT_ID_SAMBAH_B]: "https://ble.ir/join/Bnx2pznhmn",
+  [CHAT_ID_ETTELA_B]: "https://ble.ir/join/rTeyNHWLyv",
+  [CHAT_ID_SAMBAH_A]: "https://ble.ir/join/tyVXNUt4XH",
+  [CHAT_ID_ETTELA_A]: "https://ble.ir/join/B8uevmTQKm",
+  [CHAT_ID_HAMALAT]: "https://ble.ir/join/AdxNvDCS8b",
+  [CHAT_ID_DOORHAMI]: "https://ble.ir/join/BLpdsfohEX",
+  [CHAT_ID_VORUDI]: "https://ble.ir/join/43dKfW5Xba",
+  [CHAT_ID_AMIRALI]: "https://ble.ir/join/HybQWwaPKA",
+  [CHAT_ID_MAJID]: "https://ble.ir/join/3hFtqGeiu7",
+  [CHAT_ID_TITAP]: "https://ble.ir/join/46FHFt2eR9"
+};
 
-print("⏳ در حال پاکسازی...")
-updates = send_request("getUpdates", {"offset": -1})
-if updates.get("ok") and updates.get("result"):
-    last_update_id = updates["result"][-1]["update_id"]
-    send_request("getUpdates", {"offset": last_update_id + 1, "limit": 1})
-else:
-    last_update_id = 0
+const PV_WELCOME_TEXT = `درود ✨
+𓄂SAMBAH𓆃عضو گیری میکند کلن بزرگ
+مهم نیست امروز شروع کرده باشی در هر سطحی هر لولی حتی تازه کارترین هارو قوی میکنیم 🚀
 
-print("\n🤖 ربات روشن شد...")
+💸آموزش برداشت خودکار معدن
+💹قوی کردن اکانت 
+🔮رسیدن به کریستال 
+✨برای عضویت و سوالات درباره کلن به دکمه‌های زیر مراجعه کنید:`;
 
-while True:
-    try:
-        updates = send_request("getUpdates", {"offset": last_update_id + 1, "timeout": 0})
-        
-        if updates.get("ok") and updates.get("result"):
-            for update in updates["result"]:
-                last_update_id = update["update_id"]
-                
-                if "message" in update:
-                    msg = update["message"]
-                    chat_id = str(msg["chat"]["id"])
-                    user_id = str(msg["from"]["id"])
-                    user_name = msg["from"].get("first_name", "Player")
-                    
-                    # 🚪 سیستم خروج خودکار از گپ‌های غیرمجاز
-                    if chat_id not in ALLOWED_CHATS and chat_id != user_id:
-                        print(f"⚠️ ربات به گپ غیرمجاز {chat_id} اضافه شد. در حال خروج...")
-                        send_request("leaveChat", {"chat_id": chat_id})
-                        continue 
-                        
-                    if user_id in BLOCKED_ROBOTS or msg.get("from", {}).get("is_bot"):
-                        continue
+const CAPTION_TEMPLATE = `درود {name} ✨
+اگه تو واحد B هستی حتما یکی از سلاطینی🙌
 
-                    if is_banned(user_id):
-                        if chat_id == user_id:
-                            send_request("sendMessage", {"chat_id": chat_id, "text": "🚫 **شما از ربات بن شده‌اید!**", "reply_markup": json.dumps({"inline_keyboard": [[{"text": "📩 درخواست لغو بن", "callback_data": "unban_request"}]]})})
-                        continue
+*قوانین کلن بزرگ سمباح واحد B*
 
-                    if not msg.get("from", {}).get("is_bot"):
-                        save_user_data(user_id, user_name)
-                    
-                    # 🆕 پردازش گزارش‌ها و پاسخ‌ها (توی پیوی)
-                    if chat_id == user_id:
-                        if user_id in WAITING_FOR_REPORT:
-                            if "text" in msg:
-                                report_counter += 1
-                                report_id = str(report_counter)
-                                
-                                REPORTS_STORAGE[report_id] = {
-                                    'sender_id': user_id,
-                                    'sender_name': user_name,
-                                    'text': msg["text"]
-                                }
-                                
-                                for admin in BOT_ADMINS:
-                                    send_request("sendMessage", {
-                                        "chat_id": admin,
-                                        "text": f"📩 **گزارش جدید #{report_id}**\n\n👤 فرستنده: {user_name}\n🆔 آیدی: `{user_id}`\n\n📝 متن گزارش:\n{msg['text']}",
-                                        "parse_mode": "Markdown",
-                                        "reply_markup": get_admin_reply_keyboard(report_id)
-                                    })
-                                    
-                                send_request("sendMessage", {"chat_id": user_id, "text": f"✅ گزارش شما با شماره #{report_id} برای ادمین‌ها ارسال شد."})
-                                del WAITING_FOR_REPORT[user_id]
-                                continue
-                        
-                        if user_id in WAITING_FOR_USER_REPLY:
-                            if "text" in msg:
-                                report_id = WAITING_FOR_USER_REPLY[user_id]
-                                report_data = REPORTS_STORAGE.get(report_id)
-                                if report_data:
-                                    for admin in BOT_ADMINS:
-                                        send_request("sendMessage", {
-                                            "chat_id": admin,
-                                            "text": f"↩️ **پاسخ {user_name} به گزارش #{report_id}:**\n\n{msg['text']}",
-                                            "reply_markup": get_admin_reply_keyboard(report_id)
-                                        })
-                                send_request("sendMessage", {"chat_id": user_id, "text": "✅ پاسخ شما برای ادمین ارسال شد."})
-                                del WAITING_FOR_USER_REPLY[user_id]
-                                continue
-                        
-                        if user_id in WAITING_FOR_ADMIN_REPLY and 'text' in msg:
-                            report_id = WAITING_FOR_ADMIN_REPLY[user_id]
-                            report_data = REPORTS_STORAGE.get(report_id)
-                            if report_data:
-                                target_user = report_data['sender_id']
-                                send_request("sendMessage", {
-                                    "chat_id": target_user,
-                                    "text": f"📩 **پاسخ ادمین به گزارش #{report_id}:**\n\n{msg['text']}",
-                                    "reply_markup": get_user_reply_keyboard(report_id)
-                                })
-                                send_request("sendMessage", {"chat_id": user_id, "text": f"✅ پاسخ شما برای کاربر ارسال شد."})
-                                del WAITING_FOR_ADMIN_REPLY[user_id]
-                            continue
-                        
-                    # 🎮 شروع بازی دوز
-                    if "text" in msg and msg["text"].strip() == 'دوز':
-                        if "reply_to_message" in msg:
-                            target_id = str(msg["reply_to_message"]["from"]["id"])
-                            target_name = msg["reply_to_message"]["from"].get("first_name", "Player")
-                            if target_id == user_id or target_id in BLOCKED_ROBOTS: continue
-                            games[chat_id] = {'board': [""] * 16, 'turn': '❌', 'p1': user_id, 'p2': target_id, 'p1_name': user_name, 'p2_name': target_name, 'active': True}
-                            send_request("sendMessage", {"chat_id": chat_id, "text": f"🎮 **بازی دوز شروع شد!**\n\n❌ {user_name}\n⭕️ {target_name}", "reply_markup": get_board_keyboard(games[chat_id]['board'])})
-                            continue
+*1_* تگ سمباح رو حتما روی اسمتون بزارید به این صورت  𓄂Name𓆃 
+(ترجیحا اسم انگلیسی باشه)
 
-                    # 💬 مدیریت پیوی (پنل ادمین)
-                    if chat_id == user_id:
-                        if user_id not in BOT_ADMINS:
-                            if "text" in msg and msg["text"].strip() == '/start':
-                                send_request("sendMessage", {"chat_id": chat_id, "text": PV_WELCOME_TEXT, "reply_markup": get_pv_keyboard()})
-                            continue 
-                        
-                        if "text" in msg and msg["text"].strip() in ['/start', 'پنل', '/panel']:
-                            kb = json.dumps({
-                                "inline_keyboard": [
-                                    [{"text": "📢 ارسال پیام سراسری", "callback_data": "admin_broadcast"}],
-                                    [{"text": "🎬 تغییر فیلم خوش‌آمدگویی", "callback_data": "change_video"}],
-                                    [{"text": "🔒 قفل کردن لینک‌ها", "callback_data": "lock_links"}],
-                                    [{"text": "🔓 باز کردن لینک‌ها", "callback_data": "unlock_links"}],
-                                    [{"text": "🦉 پیدا کردن جغدها", "callback_data": "find_owls"}],
-                                    [{"text": "🚫 بن کردن کاربر", "callback_data": "admin_ban"}],
-                                    [{"text": "✅ آنبن کردن کاربر", "callback_data": "admin_unban"}],
-                                    [{"text": "📋 لیست کاربران بن شده", "callback_data": "list_banned"}]
-                                ]
-                            }, ensure_ascii=False)
-                            send_request("sendMessage", {"chat_id": chat_id, "text": "👑 **پنل مدیریت**\nخوش آمدید ادمین عزیز.", "reply_markup": kb, "parse_mode": "Markdown"})
-                            continue
+*2_* از فحاشی کردن به همدیگه یا به افراد دیگه در کلن های دیگه به خصوص *فحش ناموسی* خودداری کنید
 
-                    # 🛠 پردازش وضعیت‌های ادمین
-                    if user_id in admin_states:
-                        state = admin_states[user_id]
-                        
-                        if state['step'] == 'waiting_for_ban_id' and 'text' in msg:
-                            target_id = msg['text'].strip()
-                            ban_user(target_id)
-                            send_request("sendMessage", {"chat_id": chat_id, "text": f"🚫 کاربر با آیدی `{target_id}` بن شد.", "parse_mode": "Markdown"})
-                            del admin_states[user_id]
-                            continue
-                            
-                        if state['step'] == 'waiting_for_unban_id' and 'text' in msg:
-                            target_id = msg['text'].strip()
-                            unban_user(target_id)
-                            send_request("sendMessage", {"chat_id": chat_id, "text": f"✅ کاربر با آیدی `{target_id}` آنبن شد.", "parse_mode": "Markdown"})
-                            del admin_states[user_id]
-                            continue
+*3_* هیچ کس حق درخواست ادمینی نداره هرکس صلاح باشه خودمون ادمین میکنیم 
 
-                        if state['step'] == 'waiting_for_video':
-                            if "video" in msg:
-                                with open(VIDEO_CACHE_FILE, 'w') as f:
-                                    f.write(msg["video"]["file_id"])
-                                saved_video_id = msg["video"]["file_id"]
-                                send_request("sendMessage", {"chat_id": chat_id, "text": f"✅ **فیلم خوش‌آمدگویی ذخیره شد.**\n\n🔑 **آیدی این فیلم:**\n`{msg['video']['file_id']}`\n\n_(این آیدی رو کپی کن و توی کد config.py، به عنوان DEFAULT_VIDEO_ID بذار تا با ریستارت سرور پاک نشه)_"})
-                            else:
-                                send_request("sendMessage", {"chat_id": chat_id, "text": "❌ لطفاً **فیلم** بفرستید."})
-                            del admin_states[user_id]
-                            continue
+*4_* هیچ گپی بدون اجازه ادمین ها نمیرید که ازتون پیام بگیرن چ همچنان در دیدگاه کانالی هم که نمیشناسید پیام نمیدید 
 
-                        if state['step'] == 'get_text' and state['target'] == 'pv' and 'text' in msg:
-                            if os.path.exists(USERS_DB_FILE):
-                                with open(USERS_DB_FILE, 'r') as f:
-                                    all_users = list(json.load(f).keys())
-                                count = 0
-                                for uid in all_users:
-                                    res = send_request("sendMessage", {"chat_id": uid, "text": f"📢 [سراسری]\n\n{msg['text']}"})
-                                    if res.get("ok"): count += 1
-                                send_request("sendMessage", {"chat_id": chat_id, "text": f"✅ به {count} نفر ارسال شد."})
-                            del admin_states[user_id]
-                            continue
+*5_* حق بی احترامی به ادمین هارو ندارید 
 
-                        if state['step'] == 'get_broadcast_text' and 'text' in msg:
-                            target_cid = state['target']
-                            if target_cid == 'all_groups':
-                                success = 0
-                                for cid in CHATS_INFO.keys():
-                                    res = send_request("sendMessage", {"chat_id": cid, "text": msg['text']})
-                                    if res.get("ok"): success += 1
-                                send_request("sendMessage", {"chat_id": chat_id, "text": f"✅ به {success} گپ ارسال شد."})
-                            else:
-                                send_request("sendMessage", {"chat_id": target_cid, "text": msg['text']})
-                                send_request("sendMessage", {"chat_id": chat_id, "text": "✅ به گپ ارسال شد."})
-                            del admin_states[user_id]
-                            continue
+*6_* برداشت خودکار معدن که اموزشش گذاشته شده اجباریه و همه باید تنظیم کنن کار سختی هم نیست اگر نشد بله خودتونو بروز کنید  
 
-                    # 🔗 دستورات متنی توی گپ‌ها
-                    if "text" in msg:
-                        text = msg["text"].strip()
-                        if text in ['لینک', 'لینک ها'] and chat_id == CHAT_ID_SAMBAH_B:
-                            if LINKS_LOCKED:
-                                send_request("sendMessage", {"chat_id": chat_id, "text": "⛔️ **لینک‌ها توسط ادمین قفل شده‌اند.**"})
-                            elif is_link_time_blocked():
-                                send_request("sendMessage", {"chat_id": chat_id, "text": "⏰ دریافت لینک از ساعت ۲۳ الی ۱۰ ممنوع است."})
-                            else:
-                                send_request("sendMessage", {"chat_id": chat_id, "text": "🔗 **لیست لینک‌ها:**", "parse_mode": "Markdown", "reply_markup": get_links_keyboard()})
-                        
-                        if 'باطل کردن لینک' in text and chat_id == CHAT_ID_SAMBAH_B:
-                            if not is_admin(chat_id, user_id): continue
-                            send_request("sendMessage", {"chat_id": chat_id, "text": "⏳ در حال باطل کردن لینک‌ها..."})
-                            report = "🔗 **گزارش:**\n\n"
-                            for c_id, c_name in CHATS_INFO.items():
-                                if c_id == CHAT_ID_NEW_CHANNEL: continue
-                                send_request("revokeChatInviteLink", {"chat_id": c_id, "invite_link": current_links[c_id]})
-                                res_new = send_request("exportChatInviteLink", {"chat_id": c_id})
-                                if res_new.get("ok"):
-                                    new_link = res_new["result"]
-                                    current_links[c_id] = new_link 
-                                    report += f"✅ **{c_name}**\n{new_link}\n\n"
-                                else:
-                                    report += f"❌ **{c_name}**\nدلیل: {res_new.get('description')}\n\n"
-                            send_request("sendMessage", {"chat_id": user_id, "text": report, "parse_mode": "Markdown"})
-                            send_request("sendMessage", {"chat_id": chat_id, "text": "✅ **گزارش ارسال شد.**", "parse_mode": "Markdown"})
+*7_* به هیچ وجه نبینم کسی برای سکه یا رنک هم کلنی _بدون اجازه _ بزنه اگه اینکارو کرد بهتره قبل از اینکه کیک شه بره
 
-                # 🖱 پردازش دکمه‌های شیشه‌ای
-                if "callback_query" in update:
-                    cq = update["callback_query"]
-                    cq_id = cq["id"]
-                    chat_id = str(cq["message"]["chat"]["id"])
-                    user_id = str(cq["from"]["id"])
-                    data = cq["data"]
-                    message_id = cq["message"]["message_id"]
-                    
-                    send_request("answerCallbackQuery", {"callback_query_id": cq_id})
-                    
-                    if data == "unban_request":
-                        for admin in BOT_ADMINS:
-                            send_request("sendMessage", {"chat_id": admin, "text": f"📩 کاربر {user_id} درخواست لغو بن داده است."})
-                        continue
+*8_* اگه تو گپی از دشمنی پیام گرفتید باید کیکش کنید مالکیت گپ رو به لیدرا بدید 
 
-                    if data == "start_report":
-                        WAITING_FOR_REPORT[user_id] = True
-                        send_request("sendMessage", {"chat_id": user_id, "text": "📝 **لطفاً گزارش، مشخصات معدنتان یا درخواست خود را به صورت یک متن بنویسید:**"})
-                        continue
-                        
-                    if data.startswith("reply_report_"):
-                        if user_id not in BOT_ADMINS: continue
-                        report_id = data.split("_")[2]
-                        WAITING_FOR_ADMIN_REPLY[user_id] = report_id
-                        send_request("sendMessage", {"chat_id": user_id, "text": f"📝 **لطفاً پاسخ خود به گزارش #{report_id} را بنویسید:**"})
-                        continue
-                        
-                    if data.startswith("reply_admin_"):
-                        report_id = data.split("_")[2]
-                        WAITING_FOR_USER_REPLY[user_id] = report_id
-                        send_request("sendMessage", {"chat_id": user_id, "text": f"📝 **لطفاً پاسخ خود به ادمین (گزارش #{report_id}) را بنویسید:**"})
-                        continue
+*9_* گروهایی که شما باید عضو باشید یکی اطلاع رسانی و یکی گپ سمباح هستش و دورهمی سمباح که اجباری نیستش و همه باید تو ورودی پیام گذاشته باشن 
 
-                    if data.startswith("doz_"):
-                        if chat_id not in games: continue
-                        game = games[chat_id]
-                        if not game['active']: continue
-                        current_turn_player = game['p1'] if game['turn'] == '❌' else game['p2']
-                        if user_id != current_turn_player: continue
-                        idx = int(data.split("_")[1])
-                        if game['board'][idx] != "": continue
-                        player_symbol = game['turn']
-                        game['board'][idx] = player_symbol
-                        if check_winner(game['board'], player_symbol):
-                            game['active'] = False
-                            winner_name = game['p1_name'] if player_symbol == '❌' else game['p2_name']
-                            send_request("editMessageText", {"chat_id": chat_id, "message_id": message_id, "text": f"🎉 **برنده:** {player_symbol} {winner_name}", "reply_markup": get_board_keyboard(game['board'])})
-                            continue
-                        if "" not in game['board']:
-                            game['active'] = False
-                            send_request("editMessageText", {"chat_id": chat_id, "message_id": message_id, "text": "🤝 **مساوی!**", "reply_markup": get_board_keyboard(game['board'])})
-                            continue
-                        game['turn'] = '⭕️' if player_symbol == '❌' else '❌'
-                        next_player_name = game['p1_name'] if game['turn'] == '❌' else game['p2_name']
-                        send_request("editMessageText", {"chat_id": chat_id, "message_id": message_id, "text": f"🎮 **دوز**\nنوبت: {game['turn']} {next_player_name}", "reply_markup": get_board_keyboard(game['board'])})
-                        continue
+*10_* هیچکس حق دادن هیچ‌گونه اطلاعاتی از کلن نداره بخصوص لینک دادن و هیچ عضوی بدون اجازه نمیارید هرکس مدنظر بود به ادمینا اطلاع بدید
 
-                    if user_id not in BOT_ADMINS: continue
-                    
-                    if data == "admin_ban":
-                        admin_states[user_id] = {'step': 'waiting_for_ban_id'}
-                        send_request("sendMessage", {"chat_id": user_id, "text": "🚫 **آیدی عددی کاربر را برای بن کردن بفرستید:**"})
-                        continue
+اگه خوندید و قبول دارید بنویسید قبول دارم ✅
+خوش بگذرونید🚀`;
 
-                    if data == "admin_unban":
-                        admin_states[user_id] = {'step': 'waiting_for_unban_id'}
-                        send_request("sendMessage", {"chat_id": user_id, "text": "✅ **آیدی عددی کاربر را برای آنبن کردن بفرستید:**"})
-                        continue
+const API = `https://tapi.bale.ai/bot${BOT_TOKEN}`;
 
-                    if data == "list_banned":
-                        banned = load_banned_users()
-                        if banned:
-                            report = "🚫 **کاربران بن شده:**\n\n" + "\n".join([f"👤 آیدی: `{b_id}`" for b_id in banned])
-                            send_request("sendMessage", {"chat_id": user_id, "text": report, "parse_mode": "Markdown"})
-                        else:
-                            send_request("sendMessage", {"chat_id": user_id, "text": "✅ هیچ کاربری بن نشده است."})
-                        continue
+// ================== HELPERS ==================
+async function sendRequest(method, params = {}) {
+  const res = await fetch(`${API}/${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params)
+  });
+  try { return await res.json(); } catch { return { ok: false }; }
+}
 
-                    if data == "find_owls":
-                        if os.path.exists(USERS_DB_FILE):
-                            with open(USERS_DB_FILE, 'r', encoding='utf-8') as f:
-                                users = json.load(f)
-                            found_owls = []
-                            for uid, uname in users.items():
-                                if "𓅓" in uname or "🦉" in uname:
-                                    found_owls.append(f"🦉 {uname} | `{uid}`")
-                            if found_owls:
-                                send_request("sendMessage", {"chat_id": user_id, "text": "🚨 **جغدها:**\n\n" + "\n".join(found_owls), "parse_mode": "Markdown"})
-                            else:
-                                send_request("sendMessage", {"chat_id": user_id, "text": "✅ جغدی یافت نشد."})
-                        continue
+async function getKV(env, key, def = {}) {
+  const val = await env.BALE_KV.get(key);
+  return val ? JSON.parse(val) : def;
+}
+async function setKV(env, key, val) {
+  await env.BALE_KV.put(key, JSON.stringify(val));
+}
 
-                    if data == "lock_links":
-                        LINKS_LOCKED = True
-                        send_request("sendMessage", {"chat_id": user_id, "text": "🔒 لینک‌ها قفل شد."})
-                    if data == "unlock_links":
-                        LINKS_LOCKED = False
-                        send_request("sendMessage", {"chat_id": user_id, "text": "🔓 لینک‌ها باز شد."})
-                    
-                    if data == "admin_broadcast":
-                        admin_states[user_id] = {'step': 'choose_target'}
-                        kb = json.dumps({"inline_keyboard": [[{"text": "پیوی همه", "callback_data": "target_pv"}],[{"text": "یک گپ", "callback_data": "target_group"}],[{"text": "همه گپ‌ها", "callback_data": "target_all"}]]}, ensure_ascii=False)
-                        send_request("sendMessage", {"chat_id": user_id, "text": "🎯 کجا؟", "reply_markup": kb})
-                    if data == "change_video":
-                        admin_states[user_id] = {'step': 'waiting_for_video'}
-                        send_request("sendMessage", {"chat_id": user_id, "text": "🎬 **فیلم جدید رو بفرست:**"})
-                    if data == "target_pv":
-                        admin_states[user_id] = {'step': 'get_text', 'target': 'pv'}
-                        send_request("sendMessage", {"chat_id": user_id, "text": "📝 متن رو بفرست:"})
-                    if data == "target_all":
-                        admin_states[user_id] = {'step': 'get_broadcast_text', 'target': 'all_groups'}
-                        send_request("sendMessage", {"chat_id": user_id, "text": "📝 متن رو بفرست:"})
-                    if data == "target_group":
-                        admin_states[user_id] = {'step': 'choose_group'}
-                        kb = []
-                        for cid, cname in CHATS_INFO.items():
-                            kb.append([{"text": cname, "callback_data": f"broadcast_{cid}"}])
-                        send_request("sendMessage", {"chat_id": user_id, "text": "🎯 کدوم گپ؟", "reply_markup": json.dumps({"inline_keyboard": kb}, ensure_ascii=False)})
-                    if data.startswith("broadcast_"):
-                        target_cid = data.split("_")[1]
-                        admin_states[user_id] = {'step': 'get_broadcast_text', 'target': target_cid}
-                        send_request("sendMessage", {"chat_id": user_id, "text": f"📝 متن رو بفرست:"})
+function isLinkTimeBlocked() {
+  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Tehran" }));
+  const hour = now.getHours();
+  return hour >= 23 || hour < 10;
+}
 
-                # 🎉 خوش‌آمدگویی (فقط برای گپ سمباح B)
-                if "message" in update and "new_chat_members" in update["message"]:
-                    msg = update["message"]
-                    chat_id = str(msg["chat"]["id"])
-                    
-                    if chat_id not in ALLOWED_CHATS:
-                        send_request("leaveChat", {"chat_id": chat_id})
-                        continue
-                        
-                    # 🎯 فقط و فقط توی گپ B خوش‌آمد بگو
-                    if chat_id == CHAT_ID_SAMBAH_B:
-                        current_video_id = DEFAULT_VIDEO_ID
-                        if os.path.exists(VIDEO_CACHE_FILE):
-                            with open(VIDEO_CACHE_FILE, 'r') as f:
-                                file_content = f.read().strip()
-                                if file_content:
-                                    current_video_id = file_content
-                                    
-                        for member in msg["new_chat_members"]:
-                            if member.get("is_bot"): continue
-                            user_name = member.get("first_name", "دوست عزیز")
-                            if current_video_id and current_video_id != "YOUR_DEFAULT_VIDEO_ID_HERE":
-                                send_video_to_target(current_video_id, user_name)
+async function getLink(env, chatId) {
+  const res = await sendRequest("exportChatInviteLink", { chat_id: chatId });
+  if (res.ok) {
+    const current = await getKV(env, "current_links", FALLBACK_LINKS);
+    current[chatId] = res.result;
+    await setKV(env, "current_links", current);
+    return res.result;
+  }
+  const current = await getKV(env, "current_links", FALLBACK_LINKS);
+  return current[chatId] || FALLBACK_LINKS[chatId] || "https://ble.ir/";
+}
 
-        time.sleep(0.2)
+async function getWelcomeKeyboard(env, linksLocked) {
+  if (linksLocked || isLinkTimeBlocked()) return JSON.stringify({ inline_keyboard: [] });
+  const l1 = await getLink(env, CHAT_ID_SAMBAH_B);
+  const l2 = await getLink(env, CHAT_ID_ETTELA_B);
+  const l3 = await getLink(env, CHAT_ID_HAMALAT);
+  const l4 = await getLink(env, CHAT_ID_DOORHAMI);
+  return JSON.stringify({
+    inline_keyboard: [
+      [{ text: "💬 𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)", url: l1 }],
+      [{ text: "🔔 𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬 (𝐁)", url: l2 }],
+      [{ text: "⚔️ 𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬", url: l3 }],
+      [{ text: "💎𝐒𝐀𝐌𝐁𝐀𝐇 𝐊𝐀𝐃𝐄𝐇💎", url: l4 }]
+    ]
+  });
+}
 
-    except KeyboardInterrupt:
-        break
-    except Exception as e:
-        time.sleep(1)
+async function getLinksKeyboard(env) {
+  const c = CHAT_ID_NEW_CHANNEL, b = CHAT_ID_SAMBAH_B, eb = CHAT_ID_ETTELA_B,
+        a = CHAT_ID_SAMBAH_A, ea = CHAT_ID_ETTELA_A, h = CHAT_ID_HAMALAT,
+        v = CHAT_ID_VORUDI, am = CHAT_ID_AMIRALI, ma = CHAT_ID_MAJID, ti = CHAT_ID_TITAP;
+  return JSON.stringify({
+    inline_keyboard: [
+      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐂𝐥𝐚𝐧 𝐍𝐞𝐰𝐬𓆃", url: await getLink(env, c) }],
+      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)", url: await getLink(env, b) }],
+      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐁)", url: await getLink(env, eb) }],
+      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐀)", url: await getLink(env, a) }],
+      [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐀)", url: await getLink(env, ea) }],
+      [{ text: "⚔️𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬⚔️", url: await getLink(env, h) }],
+      [{ text: "💎𝐒𝐀𝐌𝐁𝐀𝐇 𝐊𝐀𝐃𝐄𝐇💎", url: "https://ble.ir/SAMBAHKADEH" }],
+      [{ text: "🚷𝐒𝐚𝐦𝐛𝐚 𝐒𝐞𝐜𝐮𝐫𝐢𝐭𝐲🚷", url: await getLink(env, v) }],
+      [{ text: "𝐀𝐦𝐢𝐫𝐀𝐥𝐢 𝐂𝐡𝐚𝐭", url: await getLink(env, am) }],
+      [{ text: "𝐌𝐚𝐣𝐢𝐝 𝐂𝐡𝐚𝐭", url: await getLink(env, ma) }],
+      [{ text: "𝐓𝐢𝐭𝐚𝐩 𝐂𝐡𝐚𝐭", url: await getLink(env, ti) }],
+      [{ text: "𓄂𝐎𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐒𝐀𝐌𝐁𝐀𝐇 𝐂𝐨𝐥𝐨𝐧𝐲 𝐁𝐨𝐭𓆃", url: "https://ble.ir/SAMBAHBot" }],
+      [{ text: "💎𝐒𝐀𝐌𝐁𝐀𝐇𝐊𝐀𝐃𝐄𝐇𝐁𝐨𝐭💎", url: "https://ble.ir/SAMBAHKADEHBot" }]
+    ]
+  });
+}
+
+function getPvKeyboard() {
+  return JSON.stringify({
+    inline_keyboard: [
+      [{ text: "🎮 ربات بازی (StarWar)", url: "https://ble.ir/StarWarFrg_RoBot" }],
+      [{ text: "📩 جهت عضویت در کلن پیام دهید (۱)", url: "https://ble.ir/SAMBAHY" }],
+      [{ text: "📩 جهت عضویت در کلن پیام دهید (۲)", url: "https://ble.ir/mmdrza168" }],
+      [{ text: "📝 ارسال گزارش/مشخصات", callback_data: "start_report" }]
+    ]
+  });
+}
+
+function getAdminReplyKeyboard(reportId) {
+  return JSON.stringify({ inline_keyboard: [[{ text: "↩️ پاسخ به این گزارش", callback_data: `reply_report_${reportId}` }]] });
+}
+function getUserReplyKeyboard(reportId) {
+  return JSON.stringify({ inline_keyboard: [[{ text: "↩️ پاسخ به ادمین", callback_data: `reply_admin_${reportId}` }]] });
+}
+
+function getBoardKeyboard(board) {
+  const kb = [];
+  for (let i = 0; i < 16; i += 4) {
+    const row = [];
+    for (let j = 0; j < 4; j++) {
+      const idx = i + j;
+      row.push({ text: board[idx] !== "" ? board[idx] : "⬜", callback_data: `doz_${idx}` });
+    }
+    kb.push(row);
+  }
+  return JSON.stringify({ inline_keyboard: kb });
+}
+
+function checkWinner(board, player) {
+  for (let i = 0; i < 4; i++) {
+    let row = true, col = true;
+    for (let j = 0; j < 4; j++) {
+      if (board[i * 4 + j] !== player) row = false;
+      if (board[j * 4 + i] !== player) col = false;
+    }
+    if (row || col) return true;
+  }
+  let d1 = true, d2 = true;
+  for (let i = 0; i < 4; i++) {
+    if (board[i * 4 + i] !== player) d1 = false;
+    if (board[i * 4 + (3 - i)] !== player) d2 = false;
+  }
+  return d1 || d2;
+}
+
+async function sendVideoToTarget(env, videoFileId, userName = "دوست عزیز", linksLocked) {
+  const caption = CAPTION_TEMPLATE.replace("{name}", userName);
+  const replyMarkup = await getWelcomeKeyboard(env, linksLocked);
+  return sendRequest("sendVideo", {
+    chat_id: CHAT_ID_SAMBAH_B,
+    video: videoFileId,
+    caption: caption,
+    parse_mode: "Markdown",
+    reply_markup: replyMarkup
+  });
+}
+
+// ================== MAIN HANDLER ==================
+export default {
+  async fetch(request, env, ctx) {
+    if (request.method === "GET") {
+      const url = new URL(request.url);
+      url.pathname = "";
+      const res = await fetch(`${API}/setWebhook?url=${encodeURIComponent(url.toString())}`);
+      return new Response(await res.text());
+    }
+    if (request.method !== "POST") return new Response("Method Not Allowed", { status: 405 });
+
+    const update = await request.json();
+    const games = await getKV(env, "games", {});
+    const reports = await getKV(env, "reports", {});
+    let reportCounter = await getKV(env, "report_counter", 0);
+    const adminStates = await getKV(env, "admin_states", {});
+    let bannedUsers = await getKV(env, "banned", []);
+    const usersDB = await getKV(env, "users", {});
+    const linksLocked = await getKV(env, "links_locked", false);
+
+    const isAdmin = (uid) => BOT_ADMINS.includes(String(uid));
+    const isBanned = (uid) => bannedUsers.includes(String(uid));
+
+    // ========== MESSAGE ==========
+    if (update.message) {
+      const msg = update.message;
+      const chat_id = String(msg.chat.id);
+      const user_id = String(msg.from.id);
+      const user_name = msg.from.first_name || "Player";
+
+      if (!ALLOWED_CHATS.includes(chat_id) && chat_id !== user_id) {
+        await sendRequest("leaveChat", { chat_id });
+        return new Response("OK");
+      }
+      if (msg.from?.is_bot || BLOCKED_ROBOTS.includes(user_id)) return new Response("OK");
+
+      if (isBanned(user_id)) {
+        if (chat_id === user_id) {
+          await sendRequest("sendMessage", {
+            chat_id,
+            text: "🚫 **شما از ربات بن شده‌اید!**",
+            reply_markup: JSON.stringify({ inline_keyboard: [[{ text: "📩 درخواست لغو بن", callback_data: "unban_request" }]] })
+          });
+        }
+        return new Response("OK");
+      }
+
+      if (!msg.from?.is_bot) {
+        usersDB[user_id] = user_name;
+        await setKV(env, "users", usersDB);
+      }
+
+      // ===== PV =====
+      if (chat_id === user_id) {
+        const waitingReport = await env.BALE_KV.get(`waiting_report_${user_id}`);
+        if (waitingReport && msg.text) {
+          reportCounter++;
+          const report_id = String(reportCounter);
+          reports[report_id] = { sender_id: user_id, sender_name: user_name, text: msg.text };
+          await setKV(env, "reports", reports);
+          await setKV(env, "report_counter", reportCounter);
+          await env.BALE_KV.delete(`waiting_report_${user_id}`);
+          for (const admin of BOT_ADMINS) {
+            await sendRequest("sendMessage", {
+              chat_id: admin,
+              text: `📩 **گزارش جدید #${report_id}**\n\n👤 فرستنده: ${user_name}\n🆔 آیدی: \`${user_id}\`\n\n📝 متن گزارش:\n${msg.text}`,
+              parse_mode: "Markdown",
+              reply_markup: getAdminReplyKeyboard(report_id)
+            });
+          }
+          await sendRequest("sendMessage", { chat_id: user_id, text: `✅ گزارش شما با شماره #${report_id} برای ادمین‌ها ارسال شد.` });
+          return new Response("OK");
+        }
+
+        const waitingUserReply = await env.BALE_KV.get(`waiting_user_reply_${user_id}`);
+        if (waitingUserReply && msg.text) {
+          const rep = reports[waitingUserReply];
+          if (rep) {
+            for (const admin of BOT_ADMINS) {
+              await sendRequest("sendMessage", {
+                chat_id: admin,
+                text: `↩️ **پاسخ ${user_name} به گزارش #${waitingUserReply}:**\n\n${msg.text}`,
+                reply_markup: getAdminReplyKeyboard(waitingUserReply)
+              });
+            }
+          }
+          await env.BALE_KV.delete(`waiting_user_reply_${user_id}`);
+          await sendRequest("sendMessage", { chat_id: user_id, text: "✅ پاسخ شما برای ادمین ارسال شد." });
+          return new Response("OK");
+        }
+
+        const st = adminStates[user_id];
+        if (st && st.step === "waiting_for_admin_reply" && msg.text) {
+          const rep = reports[st.report_id];
+          if (rep) {
+            await sendRequest("sendMessage", {
+              chat_id: rep.sender_id,
+              text: `📩 **پاسخ ادمین به گزارش #${st.report_id}:**\n\n${msg.text}`,
+              reply_markup: getUserReplyKeyboard(st.report_id)
+            });
+          }
+          delete adminStates[user_id];
+          await setKV(env, "admin_states", adminStates);
+          await sendRequest("sendMessage", { chat_id: user_id, text: "✅ پاسخ شما برای کاربر ارسال شد." });
+          return new Response("OK");
+        }
+
+        if (msg.text?.trim() === "/start") {
+          if (!isAdmin(user_id)) {
+            await sendRequest("sendMessage", { chat_id, text: PV_WELCOME_TEXT, reply_markup: getPvKeyboard() });
+          } else {
+            const kb = JSON.stringify({
+              inline_keyboard: [
+                [{ text: "📢 ارسال پیام سراسری", callback_data: "admin_broadcast" }],
+                [{ text: "🎬 تغییر فیلم خوش‌آمدگویی", callback_data: "change_video" }],
+                [{ text: "🔒 قفل کردن لینک‌ها", callback_data: "lock_links" }],
+                [{ text: "🔓 باز کردن لینک‌ها", callback_data: "unlock_links" }],
+                [{ text: "🦉 پیدا کردن جغدها", callback_data: "find_owls" }],
+                [{ text: "🚫 بن کردن کاربر", callback_data: "admin_ban" }],
+                [{ text: "✅ آنبن کردن کاربر", callback_data: "admin_unban" }],
+                [{ text: "📋 لیست کاربران بن شده", callback_data: "list_banned" }]
+              ]
+            });
+            await sendRequest("sendMessage", { chat_id, text: "👑 **پنل مدیریت**\nخوش آمدید ادمین عزیز.", reply_markup: kb, parse_mode: "Markdown" });
+          }
+          return new Response("OK");
+        }
+
+        if (st && msg.text) {
+          if (st.step === "waiting_for_ban_id") {
+            const target = msg.text.trim();
+            if (!bannedUsers.includes(target)) bannedUsers.push(target);
+            await setKV(env, "banned", bannedUsers);
+            delete adminStates[user_id];
+            await setKV(env, "admin_states", adminStates);
+            await sendRequest("sendMessage", { chat_id, text: `🚫 کاربر با آیدی \`${target}\` بن شد.`, parse_mode: "Markdown" });
+            return new Response("OK");
+          }
+          if (st.step === "waiting_for_unban_id") {
+            const target = msg.text.trim();
+            bannedUsers = bannedUsers.filter(id => id !== target);
+            await setKV(env, "banned", bannedUsers);
+            delete adminStates[user_id];
+            await setKV(env, "admin_states", adminStates);
+            await sendRequest("sendMessage", { chat_id, text: `✅ کاربر با آیدی \`${target}\` آنبن شد.`, parse_mode: "Markdown" });
+            return new Response("OK");
+          }
+          if (st.step === "waiting_for_video" && msg.video) {
+            await env.BALE_KV.put("video_id", msg.video.file_id);
+            delete adminStates[user_id];
+            await setKV(env, "admin_states", adminStates);
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: `✅ **فیلم خوش‌آمدگویی ذخیره شد.**\n\n🔑 **آیدی این فیلم:**\n\`${msg.video.file_id}\`\n\n_(این آیدی رو کپی کن و توی کد config.py، به عنوان DEFAULT_VIDEO_ID بذار تا با ریستارت سرور پاک نشه)_`
+            });
+            return new Response("OK");
+          }
+          if (st.step === "get_text" && st.target === "pv" && msg.text) {
+            let count = 0;
+            for (const uid in usersDB) {
+              const r = await sendRequest("sendMessage", { chat_id: uid, text: `📢 [سراسری]\n\n${msg.text}` });
+              if (r.ok) count++;
+            }
+            delete adminStates[user_id];
+            await setKV(env, "admin_states", adminStates);
+            await sendRequest("sendMessage", { chat_id, text: `✅ به ${count} نفر ارسال شد.` });
+            return new Response("OK");
+          }
+          if (st.step === "get_broadcast_text" && msg.text) {
+            let success = 0;
+            if (st.target === "all_groups") {
+              for (const cid in CHATS_INFO) {
+                const r = await sendRequest("sendMessage", { chat_id: cid, text: msg.text });
+                if (r.ok) success++;
+              }
+            } else {
+              const r = await sendRequest("sendMessage", { chat_id: st.target, text: msg.text });
+              if (r.ok) success++;
+            }
+            delete adminStates[user_id];
+            await setKV(env, "admin_states", adminStates);
+            await sendRequest("sendMessage", { chat_id, text: `✅ به ${success} گپ ارسال شد.` });
+            return new Response("OK");
+          }
+        }
+      }
+
+      // ===== Groups =====
+      if (msg.text) {
+        const text = msg.text.trim();
+
+        if (text === "دوز" && msg.reply_to_message) {
+          const target_id = String(msg.reply_to_message.from.id);
+          const target_name = msg.reply_to_message.from.first_name || "Player";
+          if (target_id === user_id || BLOCKED_ROBOTS.includes(target_id)) return new Response("OK");
+          games[chat_id] = {
+            board: Array(16).fill(""), turn: "❌",
+            p1: user_id, p2: target_id,
+            p1_name: user_name, p2_name: target_name,
+            active: true
+          };
+          await setKV(env, "games", games);
+          await sendRequest("sendMessage", {
+            chat_id,
+            text: `🎮 **بازی دوز شروع شد!**\n\n❌ ${user_name}\n⭕️ ${target_name}`,
+            reply_markup: getBoardKeyboard(games[chat_id].board)
+          });
+          return new Response("OK");
+        }
+
+        if ((text === "لینک" || text === "لینک ها") && chat_id === CHAT_ID_SAMBAH_B) {
+          if (linksLocked) {
+            await sendRequest("sendMessage", { chat_id, text: "⛔️ **لینک‌ها توسط ادمین قفل شده‌اند.**" });
+          } else if (isLinkTimeBlocked()) {
+            await sendRequest("sendMessage", { chat_id, text: "⏰ دریافت لینک از ساعت ۲۳ الی ۱۰ ممنوع است." });
+          } else {
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: "🔗 **لیست لینک‌ها:**",
+              parse_mode: "Markdown",
+              reply_markup: await getLinksKeyboard(env)
+            });
+          }
+          return new Response("OK");
+        }
+
+        if (text.includes("باطل کردن لینک") && chat_id === CHAT_ID_SAMBAH_B) {
+          if (!isAdmin(user_id)) return new Response("OK");
+          await sendRequest("sendMessage", { chat_id, text: "⏳ در حال باطل کردن لینک‌ها..." });
+          const current = await getKV(env, "current_links", FALLBACK_LINKS);
+          let report = "🔗 **گزارش:**\n\n";
+          for (const c_id in CHATS_INFO) {
+            if (c_id === CHAT_ID_NEW_CHANNEL) continue;
+            if (current[c_id]) {
+              await sendRequest("revokeChatInviteLink", { chat_id: c_id, invite_link: current[c_id] });
+            }
+            const res_new = await sendRequest("exportChatInviteLink", { chat_id: c_id });
+            if (res_new.ok) {
+              current[c_id] = res_new.result;
+              report += `✅ **${CHATS_INFO[c_id]}**\n${res_new.result}\n\n`;
+            } else {
+              report += `❌ **${CHATS_INFO[c_id]}**\nدلیل: ${res_new.description || "نامشخص"}\n\n`;
+            }
+          }
+          await setKV(env, "current_links", current);
+          await sendRequest("sendMessage", { chat_id: user_id, text: report, parse_mode: "Markdown" });
+          await sendRequest("sendMessage", { chat_id, text: "✅ **گزارش ارسال شد.**", parse_mode: "Markdown" });
+          return new Response("OK");
+        }
+      }
+    }
+
+    // ========== CALLBACK QUERY ==========
+    if (update.callback_query) {
+      const cq = update.callback_query;
+      const chat_id = String(cq.message.chat.id);
+      const user_id = String(cq.from.id);
+      const data = cq.data;
+      const message_id = cq.message.message_id;
+      await sendRequest("answerCallbackQuery", { callback_query_id: cq.id });
+
+      if (data === "unban_request") {
+        for (const admin of BOT_ADMINS) {
+          await sendRequest("sendMessage", { chat_id: admin, text: `📩 کاربر ${user_id} درخواست لغو بن داده است.` });
+        }
+        return new Response("OK");
+      }
+      if (data === "start_report") {
+        await env.BALE_KV.put(`waiting_report_${user_id}`, "1");
+        await sendRequest("sendMessage", { chat_id: user_id, text: "📝 **لطفاً گزارش، مشخصات معدنتان یا درخواست خود را به صورت یک متن بنویسید:**" });
+        return new Response("OK");
+      }
+      if (data.startsWith("reply_report_")) {
+        if (!isAdmin(user_id)) return new Response("OK");
+        const reportId = data.split("_")[2];
+        adminStates[user_id] = { step: "waiting_for_admin_reply", report_id: reportId };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: `📝 **لطفاً پاسخ خود به گزارش #${reportId} را بنویسید:**` });
+        return new Response("OK");
+      }
+      if (data.startsWith("reply_admin_")) {
+        const reportId = data.split("_")[2];
+        await env.BALE_KV.put(`waiting_user_reply_${user_id}`, reportId);
+        await sendRequest("sendMessage", { chat_id: user_id, text: `📝 **لطفاً پاسخ خود به ادمین (گزارش #${reportId}) را بنویسید:**` });
+        return new Response("OK");
+      }
+      if (data.startsWith("doz_")) {
+        const game = games[chat_id];
+        if (!game || !game.active) return new Response("OK");
+        const currentPlayer = game.turn === "❌" ? game.p1 : game.p2;
+        if (user_id !== currentPlayer) return new Response("OK");
+        const idx = parseInt(data.split("_")[1]);
+        if (game.board[idx] !== "") return new Response("OK");
+        const sym = game.turn;
+        game.board[idx] = sym;
+
+        if (checkWinner(game.board, sym)) {
+          game.active = false;
+          const winner_name = sym === "❌" ? game.p1_name : game.p2_name;
+          await sendRequest("editMessageText", {
+            chat_id, message_id,
+            text: `🎉 **برنده:** ${sym} ${winner_name}`,
+            reply_markup: getBoardKeyboard(game.board)
+          });
+        } else if (!game.board.includes("")) {
+          game.active = false;
+          await sendRequest("editMessageText", { chat_id, message_id, text: "🤝 **مساوی!**", reply_markup: getBoardKeyboard(game.board) });
+        } else {
+          game.turn = sym === "❌" ? "⭕️" : "❌";
+          const next_name = game.turn === "❌" ? game.p1_name : game.p2_name;
+          await sendRequest("editMessageText", {
+            chat_id, message_id,
+            text: `🎮 **دوز**\nنوبت: ${game.turn} ${next_name}`,
+            reply_markup: getBoardKeyboard(game.board)
+          });
+        }
+        await setKV(env, "games", games);
+        return new Response("OK");
+      }
+
+      if (!isAdmin(user_id)) return new Response("OK");
+
+      if (data === "admin_ban") {
+        adminStates[user_id] = { step: "waiting_for_ban_id" };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "🚫 **آیدی عددی کاربر را برای بن کردن بفرستید:**" });
+      } else if (data === "admin_unban") {
+        adminStates[user_id] = { step: "waiting_for_unban_id" };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "✅ **آیدی عددی کاربر را برای آنبن کردن بفرستید:**" });
+      } else if (data === "list_banned") {
+        if (bannedUsers.length) {
+          const report = "🚫 **کاربران بن شده:**\n\n" + bannedUsers.map(id => `👤 آیدی: \`${id}\``).join("\n");
+          await sendRequest("sendMessage", { chat_id: user_id, text: report, parse_mode: "Markdown" });
+        } else {
+          await sendRequest("sendMessage", { chat_id: user_id, text: "✅ هیچ کاربری بن نشده است." });
+        }
+      } else if (data === "find_owls") {
+        const owls = Object.entries(usersDB)
+          .filter(([_, uname]) => uname.includes("𓅓") || uname.includes("🦉"))
+          .map(([uid, uname]) => `🦉 ${uname} | \`${uid}\``);
+        if (owls.length) {
+          await sendRequest("sendMessage", { chat_id: user_id, text: "🚨 **جغدها:**\n\n" + owls.join("\n"), parse_mode: "Markdown" });
+        } else {
+          await sendRequest("sendMessage", { chat_id: user_id, text: "✅ جغدی یافت نشد." });
+        }
+      } else if (data === "lock_links") {
+        await setKV(env, "links_locked", true);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "🔒 لینک‌ها قفل شد." });
+      } else if (data === "unlock_links") {
+        await setKV(env, "links_locked", false);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "🔓 لینک‌ها باز شد." });
+      } else if (data === "admin_broadcast") {
+        adminStates[user_id] = { step: "choose_target" };
+        await setKV(env, "admin_states", adminStates);
+        const kb = JSON.stringify({ inline_keyboard: [[{ text: "پیوی همه", callback_data: "target_pv" }], [{ text: "یک گپ", callback_data: "target_group" }], [{ text: "همه گپ‌ها", callback_data: "target_all" }]] });
+        await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کجا؟", reply_markup: kb });
+      } else if (data === "change_video") {
+        adminStates[user_id] = { step: "waiting_for_video" };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "🎬 **فیلم جدید رو بفرست:**" });
+      } else if (data === "target_pv") {
+        adminStates[user_id] = { step: "get_text", target: "pv" };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
+      } else if (data === "target_all") {
+        adminStates[user_id] = { step: "get_broadcast_text", target: "all_groups" };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
+      } else if (data === "target_group") {
+        adminStates[user_id] = { step: "choose_group" };
+        await setKV(env, "admin_states", adminStates);
+        const kb = Object.entries(CHATS_INFO).map(([cid, cname]) => [{ text: cname, callback_data: `broadcast_${cid}` }]);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کدوم گپ؟", reply_markup: JSON.stringify({ inline_keyboard: kb }) });
+      } else if (data.startsWith("broadcast_")) {
+        const target_cid = data.split("_")[1];
+        adminStates[user_id] = { step: "get_broadcast_text", target: target_cid };
+        await setKV(env, "admin_states", adminStates);
+        await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
+      }
+      return new Response("OK");
+    }
+
+    // ========== NEW CHAT MEMBERS ==========
+    if (update.message?.new_chat_members) {
+      const msg = update.message;
+      const chat_id = String(msg.chat.id);
+      if (!ALLOWED_CHATS.includes(chat_id)) {
+        await sendRequest("leaveChat", { chat_id });
+        return new Response("OK");
+      }
+      if (chat_id === CHAT_ID_SAMBAH_B) {
+        const currentVideoId = (await env.BALE_KV.get("video_id")) || DEFAULT_VIDEO_ID;
+        for (const member of msg.new_chat_members) {
+          if (member.is_bot) continue;
+          if (currentVideoId && currentVideoId !== "YOUR_DEFAULT_VIDEO_ID_HERE") {
+            await sendVideoToTarget(env, currentVideoId, member.first_name || "دوست عزیز", linksLocked);
+          }
+        }
+      }
+      return new Response("OK");
+    }
+
+    return new Response("OK");
+  }
+};

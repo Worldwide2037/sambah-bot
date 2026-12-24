@@ -82,8 +82,20 @@ async function sendRequest(method, params = {}) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(params)
     });
-    return await res.json();
+
+    const data = await res.json();
+
+    if (!res.ok || data.ok === false) {
+      console.error("BALE API ERROR:", {
+        method,
+        status: res.status,
+        response: data
+      });
+    }
+
+    return data;
   } catch (e) {
+    console.error("BALE REQUEST FAILED:", method, String(e));
     return { ok: false, error: String(e) };
   }
 }
@@ -277,7 +289,12 @@ export default {
 
         // ===== PV =====
         if (chat_id === user_id) {
-          const waitingReport = await env.BALE_KV.get(`waiting_report_${user_id}`);
+          let waitingReport = null;
+          try {
+            waitingReport = await env.BALE_KV.get(`waiting_report_${user_id}`);
+          } catch (err) {
+            console.error("KV ERROR waiting_report:", String(err));
+          }
           if (waitingReport && msg.text) {
             reportCounter++;
             const report_id = String(reportCounter);
@@ -297,7 +314,12 @@ export default {
             return new Response("OK");
           }
 
-          const waitingUserReply = await env.BALE_KV.get(`waiting_user_reply_${user_id}`);
+          let waitingUserReply = null;
+          try {
+            waitingUserReply = await env.BALE_KV.get(`waiting_user_reply_${user_id}`);
+          } catch (err) {
+            console.error("KV ERROR waiting_user_reply:", String(err));
+          }
           if (waitingUserReply && msg.text) {
             const rep = reports[waitingUserReply];
             if (rep) {
@@ -376,7 +398,7 @@ export default {
               await setKV(env, "admin_states", adminStates);
               await sendRequest("sendMessage", {
                 chat_id,
-                text: `✅ **.فیلم خوش‌آمدگویی ذخیره شد.**\n\n🔑 **آیدی این فیلم:**\n\`${msg.video.file_id}\`\n\n_(این آیدی رو کپی کن و توی کد config.py، به عنوان DEFAULT_VIDEO_ID بذار تا با ریستارت سرور پاک نشه)_`
+                text: `✅ **فیلم خوش‌آمدگویی ذخیره شد.**\n\n🔑 **آیدی این فیلم:**\n\`${msg.video.file_id}\`\n\n_(این آیدی رو کپی کن و توی کد config.py، به عنوان DEFAULT_VIDEO_ID بذار تا با ریستارت سرور پاک نشه)_`
               });
               return new Response("OK");
             }
@@ -636,8 +658,8 @@ export default {
 
       return new Response("OK");
     } catch (err) {
-      // جلوگیری از 500: همیشه 200 برگردون تا Bale پیام رو دوباره نفرسته
-      return new Response("Error handled: " + String(err), { status: 200 });
+      console.error("WORKER MAIN ERROR:", err);
+      return new Response("OK", { status: 200 });
     }
   }
 };

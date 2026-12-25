@@ -178,7 +178,7 @@ async function getLinksKeyboard(env) {
       [{ text: "𓄂𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬🔔 (𝐁)", url: await getLink(env, eb) }],
       [{ text: "⚔️𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬⚔️", url: await getLink(env, h) }],
       [{ text: "𓄂𝐆𝐑𝐎𝐔𝐏 𝐌𝐀𝐅𝐈𝐀 𝐒𝐀𝐌𝐁𝐀𝐇𓆃", url: "https://ble.ir/GROUPMAFIASAMBAH" }],
-      [{ text: "𓄂𝐎𝐟𝐟𝐢𝐜𝐢𝐚𝐥 𝐒𝐀𝐌𝐁𝐀𝐇 𝐂𝐨𝐥𝐨𝐧𝐲 𝐁𝐨𝐭𓆃", url: "https://ble.ir/SAMBAHBot" }],
+      [{ text: "𓄂𝐒𝐀𝐌𝐁𝐀𝐇𝐁𝐨𝐭𓆃", url: "https://ble.ir/SAMBAHBot" }],
       [{ text: "𝐌𝐀𝐅𝐈𝐀𝐒𝐀𝐌𝐁𝐀𝐇𝐁𝐎𝐓", url: "https://ble.ir/MAFIASAMBAHBOT" }]
     ]
   });
@@ -442,7 +442,7 @@ export default {
             for (const admin of BOT_ADMINS) {
               await sendRequest("sendMessage", {
                 chat_id: admin,
-                text: `📩 **گزارش جدید #${report_id}**\n\n👤 فرستنده: ${user_name}\n🆔 آیدی: \`${user_id}\`\n\n📝 متن گزارش:\n${msg.text}`,
+                text: `📩 **تیکت جدید #${report_id}**\n\n👤 فرستنده: ${user_name}\n🆔 آیدی: \`${user_id}\`\n\n📝 متن گزارش:\n${msg.text}`,
                 parse_mode: "Markdown",
                 reply_markup: getAdminReplyKeyboard(report_id)
               });
@@ -516,12 +516,12 @@ export default {
             } else {
               const kb = JSON.stringify({
                 inline_keyboard: [
-                  [{ text: "📢ارسال پیام همگانی", callback_data: "admin_broadcast" }],
-                  [{ text: "🔒 قفل کردن لینک‌ها", callback_data: "lock_links" }],
+                  [{ text: "📢 ارسال پیام همگانی", callback_data: "admin_broadcast" }],
+                  [{ text: "🔒 بستن لینک‌ها", callback_data: "lock_links" }],
                   [{ text: "🔓 باز کردن لینک‌ها", callback_data: "unlock_links" }],
-                  [{ text: "🚫 بن کردن کاربر", callback_data: "admin_ban" }],
+                  [{ text: "🚫 مسدود کردن کاربر", callback_data: "admin_ban" }],
                   [{ text: "✅ آنبن کردن کاربر", callback_data: "admin_unban" }],
-                  [{ text: "📋 لیست کاربران بن شده", callback_data: "list_banned" }]
+                  [{ text: " لیست کاربران بن شده", callback_data: "list_banned" }]
                 ]
               });
               await sendRequest("sendMessage", { chat_id, text: "👑 **پنل مدیریت**\nخوش آمدید ادمین عزیز.", reply_markup: kb, parse_mode: "Markdown" });
@@ -822,7 +822,7 @@ export default {
             if (linksLocked) {
               await sendRequest("sendMessage", { chat_id, text: "⛔️ **لینک‌ها توسط ادمین قفل شده‌اند.**" });
             } else if (isLinkTimeBlocked()) {
-              await sendRequest("sendMessage", { chat_id, text: "⏰ دریافت لینک از ساعت ۲۳ الی ۱۰ ممنوع است." });
+              await sendRequest("sendMessage", { chat_id, text: "⏰ دریافت لینک از ساعت 23 الی 9 ممنوع است." });
             } else {
               await sendRequest("sendMessage", {
                 chat_id,

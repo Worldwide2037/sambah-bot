@@ -279,6 +279,105 @@ export default {
       const isAdmin = (uid) => BOT_ADMINS.includes(String(uid));
       const isBanned = (uid) => bannedUsers.includes(String(uid));
 
+      // ========== NEW CHAT MEMBERS ==========
+      if (update.message?.new_chat_members) {
+        const msg = update.message;
+        const chat_id = String(msg.chat.id);
+
+        if (!ALLOWED_CHATS.includes(chat_id)) {
+          await sendRequest("leaveChat", { chat_id });
+          return new Response("OK");
+        }
+
+        if (chat_id === CHAT_ID_SAMBAH_B) {
+          for (const member of msg.new_chat_members) {
+            if (member.is_bot) continue;
+
+            const userName = member.first_name || "دوست عزیز";
+            const userId = String(member.id);
+
+            const welcomeText = `🌟 سلام [⚜️${userName}⚜️](uid:${userId})، به خانواده بزرگ سمباح خوش اومدی! من ربات رسمی کلن سمباح هستم.
+
+𓄂 SAMBAH 𓆃
+
+اینجا قراره کنار هم پیشرفت کنیم، قوی‌تر بشیم و لحظات خوبی بسازیم. 🚀
+
+برای شروع و آشنایی با کلن، از دکمه‌های زیر استفاده کن.
+
+❤️ خوش اومدی به سمباح!`;
+
+            const replyMarkup = await getWelcomeKeyboard(env, linksLocked);
+
+            const welcomeResult = await sendRequest("sendMessage", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              text: welcomeText,
+              parse_mode: "Markdown",
+              reply_markup: replyMarkup
+            });
+
+            if (!welcomeResult.ok) {
+              const welcomeError =
+                welcomeResult.description ||
+                welcomeResult.error ||
+                "خطای نامشخص";
+
+              for (const admin of BOT_ADMINS) {
+                await sendRequest("sendMessage", {
+                  chat_id: admin,
+                  text: `⚠️ ارسال خوش‌آمدگویی در سمباح B ناموفق بود.
+آیدی عضو: ${userId}
+خطای API: ${welcomeError}`
+                });
+              }
+            }
+          }
+        }
+
+        return new Response("OK");
+      }
+
+
+      // ========== LEFT CHAT MEMBER ==========
+      if (
+        update.message?.left_chat_member &&
+        String(update.message.chat.id) === CHAT_ID_SAMBAH_B
+      ) {
+        const member = update.message.left_chat_member;
+
+        if (!member.is_bot) {
+          const userName = member.first_name || "دوست عزیز";
+          const userId = String(member.id);
+
+          const goodbyeText = `👋 کاربر [⚜️${userName}⚜️](uid:${userId}) از گروه سمباح B خارج شد.
+
+امیدواریم دوباره ببینیمت! ❤️`;
+
+          const goodbyeResult = await sendRequest("sendMessage", {
+            chat_id: CHAT_ID_SAMBAH_B,
+            text: goodbyeText,
+            parse_mode: "Markdown"
+          });
+
+          if (!goodbyeResult.ok) {
+            const error =
+              goodbyeResult.description ||
+              goodbyeResult.error ||
+              "خطای نامشخص";
+
+            for (const admin of BOT_ADMINS) {
+              await sendRequest("sendMessage", {
+                chat_id: admin,
+                text: `⚠️ ارسال پیام خداحافظی ناموفق بود.
+آیدی عضو: ${userId}
+خطای API: ${error}`
+              });
+            }
+          }
+        }
+
+        return new Response("OK");
+      }
+
       // ========== MESSAGE ==========
       if (update.message) {
         const msg = update.message;
@@ -568,17 +667,34 @@ export default {
           }
         }
 
-        // SAMBAH_GROUP_BAN_UNBAN_INVITE_V2
+        // SAMBAH_GROUP_BAN_UNBAN_INVITE_V3
         // Admin-only commands, only in Sambah B group
+        const groupCommandAliases = [
+          "بن",
+          "انبن",
+          "آنبن",
+          "ان بن",
+          "رفع بن",
+          "لف",
+          "دعوت"
+        ];
+
         if (
           chat_id === CHAT_ID_SAMBAH_B &&
           isAdmin(user_id) &&
           msg.text &&
-          ["بن", "آنبن", "ان بن", "دعوت"].includes(msg.text.trim())
+          groupCommandAliases.includes(msg.text.trim())
         ) {
           const command = msg.text.trim();
           const replied = msg.reply_to_message;
-          const targetUser = replied?.from;
+
+          // Support normal messages and system member-removal messages
+          const targetUser =
+            replied?.from ||
+            replied?.left_chat_member ||
+            replied?.new_chat_members?.[0] ||
+            null;
+
           const targetId = targetUser?.id != null
             ? String(targetUser.id)
             : "";
@@ -586,7 +702,7 @@ export default {
           if (!targetId || targetUser?.is_bot) {
             await sendRequest("sendMessage", {
               chat_id,
-              text: "❌ باید روی پیام یک کاربر واقعی ریپلای کنی و دستور را بفرستی."
+              text: "❌ باید روی پیام یک کاربر واقعی یا پیام خروج او ریپلای کنی و دستور را بفرستی."
             });
             return new Response("OK");
           }
@@ -598,23 +714,24 @@ export default {
               user_id: targetId
             });
 
-            if (groupResult.ok) {
-              await sendRequest("sendMessage", {
-                chat_id,
-                text: `👋 کاربر ${targetId} از گروه سمباح B خارج شد.\nامیدواریم دوباره ببینیمت! ❤️`
-              });
-            } else {
-              await sendRequest("sendMessage", {
-                chat_id,
-                text: `❌ بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
-              });
-            }
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: groupResult.ok
+                ? `✅ کاربر ${targetId} از گروه سمباح B بن شد.`
+                : `❌ بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
+            });
 
             return new Response("OK");
           }
 
           // Group unban only; bot ban list is not changed
-          if (command === "آنبن" || command === "ان بن") {
+          if (
+            command === "انبن" ||
+            command === "آنبن" ||
+            command === "ان بن" ||
+            command === "رفع بن" ||
+            command === "لف"
+          ) {
             const groupResult = await sendRequest("unbanChatMember", {
               chat_id: CHAT_ID_SAMBAH_B,
               user_id: targetId
@@ -623,14 +740,14 @@ export default {
             await sendRequest("sendMessage", {
               chat_id,
               text: groupResult.ok
-                ? `✅ کاربر ${targetId} فقط از گروه سمباح B آنبن شد.`
+                ? `✅ بن گروهی کاربر ${targetId} رفع شد.`
                 : `❌ رفع بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
             });
 
             return new Response("OK");
           }
 
-          // Invite link through private chat
+          // Send Sambah B invite link to user's private chat
           if (command === "دعوت") {
             const inviteLink = await getLink(env, CHAT_ID_SAMBAH_B);
 
@@ -644,7 +761,7 @@ export default {
 
             const pvResult = await sendRequest("sendMessage", {
               chat_id: targetId,
-              text: `سلام ✨\n\nبرای ورود به گروه سمباح از لینک زیر استفاده کن:\n${inviteLink}`
+              text: `سلام ✨\n\nبرای ورود به گروه سمباح B از لینک زیر استفاده کن:\n${inviteLink}`
             });
 
             if (pvResult.ok) {
@@ -654,7 +771,9 @@ export default {
               });
             } else {
               const errorText = String(
-                pvResult.description || pvResult.error || ""
+                pvResult.description ||
+                pvResult.error ||
+                "خطای نامشخص"
               ).toLowerCase();
 
               const notStarted =
@@ -668,7 +787,7 @@ export default {
                 chat_id,
                 text: notStarted
                   ? "❌ این کاربر هنوز ربات را استارت نکرده است؛ ابتدا باید ربات را Start کند."
-                  : `⚠️ ارسال پیام خصوصی ناموفق بود.\nممکن است کاربر دریافت پیام را مسدود کرده باشد.\nجزئیات: ${pvResult.description || pvResult.error || "خطای نامشخص"}`
+                  : `⚠️ ارسال پیام خصوصی ناموفق بود.\nجزئیات: ${pvResult.description || pvResult.error || "خطای نامشخص"}`
               });
             }
 
@@ -912,57 +1031,6 @@ export default {
             chat_id: user_id,
             text: saved ? "📝 متن پیام برای گروه سمباح B رو بفرست:" : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."
           });
-        }
-        return new Response("OK");
-      }
-
-      // ========== NEW CHAT MEMBERS ==========
-      if (update.message?.new_chat_members) {
-        const msg = update.message;
-        const chat_id = String(msg.chat.id);
-        if (!ALLOWED_CHATS.includes(chat_id)) {
-          await sendRequest("leaveChat", { chat_id });
-          return new Response("OK");
-        }
-        if (chat_id === CHAT_ID_SAMBAH_B) {
-          for (const member of msg.new_chat_members) {
-            if (member.is_bot) continue;
-
-            const userName = member.first_name || "دوست عزیز";
-            const userId = member.id;
-
-            const welcomeText = `🌟 سلام ${userName} (${userId})، به خانواده بزرگ سمباح خوش اومدی! من ربات رسمی کلن سمباح هستم.
-
-𓄂 SAMBAH 𓆃
-
-اینجا قراره کنار هم پیشرفت کنیم، قوی‌تر بشیم و لحظات خوبی بسازیم. 🚀
-
-برای شروع و آشنایی با کلن، از دکمه‌های زیر استفاده کن.
-
-❤️ خوش اومدی به سمباح!`;
-
-            const replyMarkup = await getWelcomeKeyboard(env, linksLocked);
-
-            const welcomeResult = await sendRequest("sendMessage", {
-              chat_id: CHAT_ID_SAMBAH_B,
-              text: welcomeText,
-              reply_markup: replyMarkup
-            });
-
-            if (!welcomeResult.ok) {
-              const welcomeError =
-                welcomeResult.description ||
-                welcomeResult.error ||
-                "خطای نامشخص";
-
-              for (const admin of BOT_ADMINS) {
-                await sendRequest("sendMessage", {
-                  chat_id: admin,
-                  text: `⚠️ ارسال خوش‌آمدگویی در سمباح B ناموفق بود.\nآیدی عضو: ${userId}\nخطای API: ${welcomeError}`
-                });
-              }
-            }
-          }
         }
         return new Response("OK");
       }

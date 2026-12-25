@@ -187,9 +187,11 @@ async function getLinksKeyboard(env) {
 function getPvKeyboard() {
   return JSON.stringify({
     inline_keyboard: [
-      [{ text: "🎮 ربات بازی (StarWar)", url: "https://ble.ir/StarWarFrg_RoBot" }],
-      [{ text: "📩 جهت عضویت در کلن پیام دهید (۱)", url: "https://ble.ir/SAMBAHY" }],
-      [{ text: "📩 جهت عضویت در کلن پیام دهید (۲)", url: "https://ble.ir/mmdrza168" }],
+      [{ text: "🎮 ربات بازی (🌟StarWar🌟)", url: "https://ble.ir/StarWarFrg_RoBot" }],
+      [{ text: "📩 جهت عضویت در کلن پیام دهید (1)", url: "https://ble.ir/SAMBAHY" }],
+      [{ text: "📩 جهت عضویت در کلن پیام دهید (2)", url: "https://ble.ir/MRN168" }],
+      [{ text: "📩 جهت عضویت در کلن پیام دهید (3)", url: "https://ble.ir/Erfan_Xeno" }],
+      [{ text: "📩 جهت عضویت در کلن پیام دهید (4)", url: "https://ble.ir/JAFARYID2" }],
       [{ text: "📝 ارسال گزارش/مشخصات", callback_data: "start_report" }]
     ]
   });
@@ -514,7 +516,7 @@ export default {
             } else {
               const kb = JSON.stringify({
                 inline_keyboard: [
-                  [{ text: "📢 ارسال پیام سراسری", callback_data: "admin_broadcast" }],
+                  [{ text: "📢ارسال پیام همگانی", callback_data: "admin_broadcast" }],
                   [{ text: "🔒 قفل کردن لینک‌ها", callback_data: "lock_links" }],
                   [{ text: "🔓 باز کردن لینک‌ها", callback_data: "unlock_links" }],
                   [{ text: "🚫 بن کردن کاربر", callback_data: "admin_ban" }],
@@ -623,7 +625,7 @@ export default {
             if (st.step === "get_text" && st.target === "pv" && msg.text) {
               let count = 0;
               for (const uid in usersDB) {
-                const r = await sendRequest("sendMessage", { chat_id: uid, text: `📢 [سراسری]\n\n${msg.text}` });
+                const r = await sendRequest("sendMessage", { chat_id: uid, text: `پیام همگانی📢\n\n${msg.text}` });
                 if (r.ok) count++;
               }
               delete adminStates[user_id];

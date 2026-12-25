@@ -281,6 +281,62 @@ export default {
       const isAdmin = (uid) => BOT_ADMINS.includes(String(uid));
       const isBanned = (uid) => bannedUsers.includes(String(uid));
 
+      // ========== SAMBAH_FORCE_JOIN_V1 ==========
+      const JOIN_CHANNEL = "@SambahClanNews";
+      const JOIN_URL = "https://ble.ir/SambahClanNews";
+
+      const JOIN_GATE_TEXT = `🔒 عضویت در کانال سمباح الزامی است!
+
+سلام رفیق! 🌟
+برای استفاده از امکانات ربات و فعالیت در گروه سمباح B، ابتدا باید عضو کانال رسمی اخبار سمباح بشی.
+
+📢 کانال رسمی: @SambahClanNews
+
+بعد از عضویت، روی دکمه «✅ بررسی عضویت» بزن تا دسترسی‌ات فعال بشه.
+
+❤️ ممنون که همراه خانواده سمباح هستی!`;
+
+      const JOIN_ERROR_TEXT = `⚠️ فعلاً امکان بررسی عضویت وجود ندارد.
+دسترسی تا زمان تأیید عضویت فعال نمی‌شود.
+لطفاً کمی بعد دوباره بررسی کن.`;
+
+      const JOIN_GATE_KEYBOARD = {
+        inline_keyboard: [
+          [{
+            text: "📢 عضویت در کانال سمباح",
+            url: JOIN_URL
+          }],
+          [{
+            text: "✅ بررسی عضویت",
+            callback_data: "check_join"
+          }]
+        ]
+      };
+
+      async function checkSambahMembership(userId) {
+        const result = await sendRequest("getChatMember", {
+          chat_id: JOIN_CHANNEL,
+          user_id: String(userId)
+        });
+
+        if (!result || result.ok !== true || !result.result) {
+          return { ok: false, member: false };
+        }
+
+        const member = result.result;
+        const status = String(member.status || "").toLowerCase();
+
+        const isMember =
+          status === "creator" ||
+          status === "administrator" ||
+          status === "member" ||
+          (status === "restricted" && member.is_member === true);
+
+        return { ok: true, member: isMember };
+      }
+      // ========== END SAMBAH_FORCE_JOIN_V1 ==========
+
+
       // ========== NEW CHAT MEMBERS ==========
       if (update.message?.new_chat_members) {
         const msg = update.message;
@@ -390,6 +446,32 @@ export default {
           return new Response("OK");
         }
         if (msg.from?.is_bot || BLOCKED_ROBOTS.includes(user_id)) return new Response("OK");
+
+        // SAMBAH_FORCE_JOIN_V1: block non-members in PV and Sambah B
+        if (
+          (chat_id === user_id || chat_id === CHAT_ID_SAMBAH_B) &&
+          !isAdmin(user_id)
+        ) {
+          const joinCheck = await checkSambahMembership(user_id);
+
+          if (!joinCheck.member) {
+            if (chat_id === CHAT_ID_SAMBAH_B) {
+              await sendRequest("deleteMessage", {
+                chat_id,
+                message_id: msg.message_id
+              });
+            }
+
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: joinCheck.ok ? JOIN_GATE_TEXT : JOIN_ERROR_TEXT,
+              reply_markup: JOIN_GATE_KEYBOARD
+            });
+
+            return new Response("OK");
+          }
+        }
+
 
         // Link moderation: Sambah B only; admins are exempt
         if (
@@ -625,7 +707,7 @@ export default {
             if (st.step === "get_text" && st.target === "pv" && msg.text) {
               let count = 0;
               for (const uid in usersDB) {
-                const r = await sendRequest("sendMessage", { chat_id: uid, text: `پیام همگانی📢\n\n${msg.text}` });
+                const r = await sendRequest("sendMessage", { chat_id: uid, text: `📢 پیام همگانی\n\n${msg.text}` });
                 if (r.ok) count++;
               }
               delete adminStates[user_id];
@@ -634,11 +716,68 @@ export default {
               return new Response("OK");
             }
             if (st.step === "get_broadcast_text" && msg.text) {
-              if (st.target !== "sambah_b") {
+              const messageText = `📢 پیام همگانی\n\n${msg.text}`;
+              let resultText = "";
+
+              if (st.target === "sambah_b") {
+                const groupResult = await sendRequest("sendMessage", {
+                  chat_id: CHAT_ID_SAMBAH_B,
+                  text: messageText
+                });
+
+                resultText = groupResult.ok
+                  ? "✅ پیام همگانی در گروه سمباح B ارسال شد."
+                  : "❌ ارسال پیام در گروه سمباح B ناموفق بود.";
+
+              } else if (st.target === "all") {
+                let pvCount = 0;
+                let pvFailed = 0;
+
+                for (const uid in usersDB) {
+                  const r = await sendRequest("sendMessage", {
+                    chat_id: uid,
+                    text: messageText
+                  });
+
+                  if (r.ok) pvCount++;
+                  else pvFailed++;
+                }
+
+                const groupResult = await sendRequest("sendMessage", {
+                  chat_id: CHAT_ID_SAMBAH_B,
+                  text: messageText
+                });
+
+                resultText =
+                  `📢 نتیجه ارسال همه‌جا:\n` +
+                  `✅ پیوی موفق: ${pvCount}\n` +
+                  `❌ پیوی ناموفق: ${pvFailed}\n` +
+                  (groupResult.ok
+                    ? "✅ گروه سمباح B: ارسال موفق"
+                    : "❌ گروه سمباح B: ارسال ناموفق");
+
+              } else {
                 await sendRequest("sendMessage", {
                   chat_id,
                   text: "❌ مقصد پیام همگانی معتبر نیست."
                 });
+                return new Response("OK");
+              }
+
+              delete adminStates[user_id];
+              const cleared = await setKV(env, "admin_states", adminStates);
+
+              if (!cleared) {
+                resultText += "\n⚠️ پاک‌سازی وضعیت ارسال ذخیره نشد.";
+              }
+
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: resultText
+              });
+
+              return new Response("OK");
+            });
                 return new Response("OK");
               }
 
@@ -747,15 +886,62 @@ export default {
             return new Response("OK");
           }
 
-          // Send Sambah B invite link to user's private chat
+          // Send fresh Sambah B invite link to user's private chat
           if (command === "دعوت") {
-            const inviteLink = await getLink(env, CHAT_ID_SAMBAH_B);
+            let inviteLink = "";
 
-            if (!inviteLink || !/^https?:\/\//i.test(inviteLink)) {
+            // First try to export a fresh invite link
+            const freshResult = await sendRequest(
+              "exportChatInviteLink",
+              { chat_id: CHAT_ID_SAMBAH_B }
+            );
+
+            const freshLink = freshResult?.ok
+              ? freshResult.result
+              : "";
+
+            // Accept only a real Bale invite URL
+            const validInvite = (link) =>
+              typeof link === "string" &&
+              /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(link);
+
+            if (validInvite(freshLink)) {
+              inviteLink = freshLink;
+
+              // Save the newly exported link in BALE_KV
+              const currentLinks = await getKV(
+                env,
+                "current_links",
+                FALLBACK_LINKS
+              );
+
+              currentLinks[CHAT_ID_SAMBAH_B] = freshLink;
+
+              await setKV(env, "current_links", currentLinks);
+            } else {
+              // If exporting fails, use the previously saved link
+              const currentLinks = await getKV(
+                env,
+                "current_links",
+                FALLBACK_LINKS
+              );
+
+              const savedLink = currentLinks?.[CHAT_ID_SAMBAH_B];
+              const fallbackLink = FALLBACK_LINKS?.[CHAT_ID_SAMBAH_B];
+
+              if (validInvite(savedLink)) {
+                inviteLink = savedLink;
+              } else if (validInvite(fallbackLink)) {
+                inviteLink = fallbackLink;
+              }
+            }
+
+            if (!inviteLink) {
               await sendRequest("sendMessage", {
                 chat_id,
-                text: "❌ دریافت لینک دعوت ناموفق بود."
+                text: "❌ دریافت لینک دعوت جدید ناموفق بود و هیچ لینک پشتیبان معتبری هم پیدا نشد. دسترسی مدیریت لینک دعوت ربات در گروه سمباح B را بررسی کنید."
               });
+
               return new Response("OK");
             }
 
@@ -865,6 +1051,69 @@ export default {
         const chat_id = String(cq.message.chat.id);
         const user_id = String(cq.from.id);
         const data = cq.data;
+
+        // SAMBAH_FORCE_JOIN_V1: membership verification button
+        if (data === "check_join") {
+          if (isAdmin(user_id)) {
+            await sendRequest("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: "✅ دسترسی ادمین تأیید شد."
+            });
+            return new Response("OK");
+          }
+
+          const joinCheck = await checkSambahMembership(user_id);
+
+          if (joinCheck.member) {
+            await sendRequest("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: "✅ عضویت شما تأیید شد."
+            });
+          } else {
+            await sendRequest("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: joinCheck.ok
+                ? "❌ هنوز عضو کانال نیستید."
+                : "⚠️ بررسی عضویت فعلاً ممکن نیست.",
+              show_alert: true
+            });
+
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: joinCheck.ok ? JOIN_GATE_TEXT : JOIN_ERROR_TEXT,
+              reply_markup: JOIN_GATE_KEYBOARD
+            });
+          }
+
+          return new Response("OK");
+        }
+
+        // Block other bot buttons for non-members too
+        if (
+          (chat_id === user_id || chat_id === CHAT_ID_SAMBAH_B) &&
+          !isAdmin(user_id)
+        ) {
+          const joinCheck = await checkSambahMembership(user_id);
+
+          if (!joinCheck.member) {
+            await sendRequest("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: joinCheck.ok
+                ? "❌ ابتدا باید عضو کانال سمباح شوید."
+                : "⚠️ بررسی عضویت ممکن نیست.",
+              show_alert: true
+            });
+
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: joinCheck.ok ? JOIN_GATE_TEXT : JOIN_ERROR_TEXT,
+              reply_markup: JOIN_GATE_KEYBOARD
+            });
+
+            return new Response("OK");
+          }
+        }
+
         const message_id = cq.message.message_id;
         await sendRequest("answerCallbackQuery", { callback_query_id: cq.id });
 
@@ -990,7 +1239,7 @@ export default {
         } else if (data === "admin_broadcast") {
           adminStates[user_id] = { step: "choose_target" };
           await setKV(env, "admin_states", adminStates);
-          const kb = JSON.stringify({ inline_keyboard: [[{ text: "پیوی همه", callback_data: "target_pv" }], [{ text: "گروه سمباح B", callback_data: "target_group" }]] });
+          const kb = JSON.stringify({ inline_keyboard: [[{ text: "پیوی همه", callback_data: "target_pv" }], [{ text: "گروه سمباح B", callback_data: "target_group" }], [{ text: "🌐 همه‌جا", callback_data: "target_all" }]] });
           await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کجا؟", reply_markup: kb });
         } else if (data === "change_video") {
           adminStates[user_id] = { step: "waiting_for_video" };
@@ -1009,12 +1258,33 @@ export default {
             return new Response("OK");
           }
           await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
-         } else if (data === "target_all" || data === "target_group") {
-          adminStates[user_id] = { step: "get_broadcast_text", target: "sambah_b" };
+        } else if (data === "target_group") {
+          adminStates[user_id] = {
+            step: "get_broadcast_text",
+            target: "sambah_b"
+          };
+
           const saved = await setKV(env, "admin_states", adminStates);
+
           await sendRequest("sendMessage", {
             chat_id: user_id,
-            text: saved ? "📝 متن پیام برای گروه سمباح B رو بفرست:" : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."
+            text: saved
+              ? "📝 متن پیام برای گروه سمباح B رو بفرست:"
+              : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."
+          });
+        } else if (data === "target_all") {
+          adminStates[user_id] = {
+            step: "get_broadcast_text",
+            target: "all"
+          };
+
+          const saved = await setKV(env, "admin_states", adminStates);
+
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: saved
+              ? "📝 متن پیام برای پیوی همه کاربران و گروه سمباح B رو بفرست:"
+              : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."
           });
         } else if (data.startsWith("broadcast_")) {
           const target_cid = data.slice("broadcast_".length);

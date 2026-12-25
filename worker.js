@@ -861,64 +861,37 @@ export default {
             return new Response("OK");
           }
 
-          // Send fresh Sambah B invite link to user's private chat
-          if (command === "دعوت") {
-            let inviteLink = "";
-
-            // First try to export a fresh invite link
+          // Always export a fresh Sambah B invite link.
+// Never use a saved or fallback link for this command.
             const freshResult = await sendRequest(
               "exportChatInviteLink",
               { chat_id: CHAT_ID_SAMBAH_B }
             );
 
-            const freshLink = freshResult?.ok
-              ? freshResult.result
-              : "";
-
-            // Accept only a real Bale invite URL
-            const validInvite = (link) =>
-              typeof link === "string" &&
-              /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(link);
-
-            if (validInvite(freshLink)) {
-              inviteLink = freshLink;
-
-              // Save the newly exported link in BALE_KV
-              const currentLinks = await getKV(
-                env,
-                "current_links",
-                FALLBACK_LINKS
-              );
-
-              currentLinks[CHAT_ID_SAMBAH_B] = freshLink;
-
-              await setKV(env, "current_links", currentLinks);
-            } else {
-              // If exporting fails, use the previously saved link
-              const currentLinks = await getKV(
-                env,
-                "current_links",
-                FALLBACK_LINKS
-              );
-
-              const savedLink = currentLinks?.[CHAT_ID_SAMBAH_B];
-              const fallbackLink = FALLBACK_LINKS?.[CHAT_ID_SAMBAH_B];
-
-              if (validInvite(savedLink)) {
-                inviteLink = savedLink;
-              } else if (validInvite(fallbackLink)) {
-                inviteLink = fallbackLink;
-              }
-            }
+            const inviteLink = freshResult?.ok &&
+              typeof freshResult.result === "string" &&
+              /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(freshResult.result)
+                ? freshResult.result
+                : "";
 
             if (!inviteLink) {
               await sendRequest("sendMessage", {
                 chat_id,
-                text: "❌ دریافت لینک دعوت جدید ناموفق بود و هیچ لینک پشتیبان معتبری هم پیدا نشد. دسترسی مدیریت لینک دعوت ربات در گروه سمباح B را بررسی کنید."
+                text: "❌ دریافت لینک دعوت تازه از گروه سمباح B ناموفق بود. هیچ لینک قدیمی یا ذخیره‌شده‌ای ارسال نشد. دسترسی مدیریت لینک دعوت ربات را بررسی کنید."
               });
 
               return new Response("OK");
             }
+
+            // Update KV cache only after successful fresh export.
+            const currentLinks = await getKV(
+              env,
+              "current_links",
+              FALLBACK_LINKS
+            );
+
+            currentLinks[CHAT_ID_SAMBAH_B] = inviteLink;
+            await setKV(env, "current_links", currentLinks);
 
             const pvResult = await sendRequest("sendMessage", {
               chat_id: targetId,
@@ -928,7 +901,7 @@ export default {
             if (pvResult.ok) {
               await sendRequest("sendMessage", {
                 chat_id,
-                text: `✅ لینک دعوت برای کاربر ${targetId} در PV ارسال شد.`
+                text: `✅ لینک دعوت برای [کاربر ${targetId}](uid:${targetId}) در PV ارسال شد.\n\n🔗 [مشاهده لینک دعوت](${inviteLink})`
               });
             } else {
               const errorText = String(

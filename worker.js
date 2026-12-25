@@ -121,7 +121,7 @@ async function setKV(env, key, val) {
 function isLinkTimeBlocked() {
   const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Tehran" }));
   const hour = now.getHours();
-  return hour >= 23 || hour < 10;
+  return hour >= 23 || hour < 9;
 }
 
 function messageHasLink(msg) {
@@ -296,15 +296,13 @@ export default {
             const userName = member.first_name || "دوست عزیز";
             const userId = String(member.id);
 
-            const welcomeText = `🌟 سلام [⚜️${userName}⚜️](uid:${userId})، به خانواده بزرگ سمباح خوش اومدی! من ربات رسمی کلن سمباح هستم.
+            const welcomeText = `🌟 سلام [${userName}](uid:${userId})، به خانواده بزرگ سمباح خوش اومدی! من ربات رسمی کلن سمباح هستم.
 
-𓄂 SAMBAH 𓆃
+𓄂𝗦𝗔𝗠𝗕𝗔𝗛𓆃
 
 اینجا قراره کنار هم پیشرفت کنیم، قوی‌تر بشیم و لحظات خوبی بسازیم. 🚀
 
-برای شروع و آشنایی با کلن، از دکمه‌های زیر استفاده کن.
-
-❤️ خوش اومدی به سمباح!`;
+❤️ خوش اومدی به **سمباح**!`;
 
             const replyMarkup = await getWelcomeKeyboard(env, linksLocked);
 
@@ -348,7 +346,7 @@ export default {
           const userName = member.first_name || "دوست عزیز";
           const userId = String(member.id);
 
-          const goodbyeText = `👋 کاربر [⚜️${userName}⚜️](uid:${userId}) از گروه سمباح B خارج شد.
+          const goodbyeText = `👋 کاربر [${userName}](uid:${userId}) از گروه سمباح B خارج شد.
 
 امیدواریم دوباره ببینیمت! ❤️`;
 
@@ -717,7 +715,7 @@ export default {
             await sendRequest("sendMessage", {
               chat_id,
               text: groupResult.ok
-                ? `✅ کاربر ${targetId} از گروه سمباح B بن شد.`
+                ? `✅ کاربر [${targetUser.first_name || "بدون نام"}](uid:${targetId}) از گروه سمباح B بن شد.`
                 : `❌ بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
             });
 
@@ -740,7 +738,7 @@ export default {
             await sendRequest("sendMessage", {
               chat_id,
               text: groupResult.ok
-                ? `✅ بن گروهی کاربر ${targetId} رفع شد.`
+                ? `✅ بن گروهی کاربر [${targetUser.first_name || "بدون نام"}](uid:${targetId}) رفع شد.`
                 : `❌ رفع بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
             });
 
@@ -826,7 +824,7 @@ export default {
             } else {
               await sendRequest("sendMessage", {
                 chat_id,
-                text: "🔗 **لیست لینک‌ها:**",
+                text: "𓄂𝗦𝗔𝗠𝗕𝗔𝗛𓆃\n🔗 لینک‌های رسمی سمباح\n\nبرای ورود به گروه‌ها و دنبال‌کردن اخبار سمباح، از لینک‌های زیر استفاده کنید:",
                 parse_mode: "Markdown",
                 reply_markup: await getLinksKeyboard(env)
               });

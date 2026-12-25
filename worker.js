@@ -34,7 +34,7 @@ const FALLBACK_LINKS = {
   [CHAT_ID_DOORHAMI]: "https://ble.ir/join/BLpdsfohEX",
 };
 
-const PV_WELCOME_TEXT = `درود 
+const PV_WELCOME_TEXT = `درود ✨
 𓄂SAMBAH𓆃عضو گیری میکند کلن بزرگ
 مهم نیست امروز شروع کرده باشی در هر سطحی هر لولی حتی تازه کارترین هارو قوی میکنیم 🚀
 
@@ -311,14 +311,12 @@ export default {
           return new Response("OK");
         }
 
-        if (isBanned(user_id)) {
-          if (chat_id === user_id) {
-            await sendRequest("sendMessage", {
-              chat_id,
-              text: "🚫 **شما از ربات بن شده‌اید!**",
-              reply_markup: JSON.stringify({ inline_keyboard: [[{ text: "📩 درخواست لغو بن", callback_data: "unban_request" }]] })
-            });
-          }
+        if (isBanned(user_id) && chat_id === user_id) {
+          await sendRequest("sendMessage", {
+            chat_id,
+            text: "🚫 **شما از ربات بن شده‌اید!**",
+            reply_markup: JSON.stringify({ inline_keyboard: [[{ text: "📩 درخواست لغو بن", callback_data: "unban_request" }]] })
+          });
           return new Response("OK");
         }
 
@@ -458,17 +456,10 @@ export default {
                 return new Response("OK");
               }
 
-              const groupBan = await sendRequest("banChatMember", {
-                chat_id: CHAT_ID_SAMBAH_B,
-                user_id: target
-              });
-
               delete adminStates[user_id];
               const stateSaved = await setKV(env, "admin_states", adminStates);
 
-              let resultText = groupBan.ok
-                ? `🚫 کاربر ${target} از ربات و گروه سمباح B بن شد.`
-                : `⚠️ کاربر ${target} از ربات بن شد؛ اما بن گروه ناموفق بود: ${groupBan.description || groupBan.error || "خطای نامشخص"}`;
+              let resultText = `🚫 کاربر ${target} فقط از ربات بن شد.`;
 
               if (!stateSaved) {
                 resultText += "\n⚠️ ذخیره پاک‌سازی وضعیت مدیریت ناموفق بود.";
@@ -506,17 +497,10 @@ export default {
                 return new Response("OK");
               }
 
-              const groupUnban = await sendRequest("unbanChatMember", {
-                chat_id: CHAT_ID_SAMBAH_B,
-                user_id: target
-              });
-
               delete adminStates[user_id];
               const stateSaved = await setKV(env, "admin_states", adminStates);
 
-              let resultText = groupUnban.ok
-                ? `✅ کاربر ${target} از ربات و گروه سمباح B آنبن شد.`
-                : `⚠️ کاربر ${target} از ربات آنبن شد؛ اما آنبن گروه ناموفق بود: ${groupUnban.description || groupUnban.error || "خطای نامشخص"}`;
+              let resultText = `✅ کاربر ${target} فقط از ربات آنبن شد.`;
 
               if (!stateSaved) {
                 resultText += "\n⚠️ ذخیره پاک‌سازی وضعیت مدیریت ناموفق بود.";
@@ -584,13 +568,13 @@ export default {
           }
         }
 
-        // SAMBAH_REPLY_UNBAN_INVITE_V1
+        // SAMBAH_GROUP_BAN_UNBAN_INVITE_V2
         // Admin-only commands, only in Sambah B group
         if (
           chat_id === CHAT_ID_SAMBAH_B &&
           isAdmin(user_id) &&
           msg.text &&
-          ["آنبن", "ان بن", "دعوت"].includes(msg.text.trim())
+          ["بن", "آنبن", "ان بن", "دعوت"].includes(msg.text.trim())
         ) {
           const command = msg.text.trim();
           const replied = msg.reply_to_message;
@@ -607,21 +591,30 @@ export default {
             return new Response("OK");
           }
 
-          if (command === "آنبن" || command === "ان بن") {
-            bannedUsers = bannedUsers.filter(
-              id => String(id) !== targetId
-            );
+          // Group ban only; bot ban list is not changed
+          if (command === "بن") {
+            const groupResult = await sendRequest("banChatMember", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              user_id: targetId
+            });
 
-            const saved = await setKV(env, "banned", bannedUsers);
-
-            if (saved !== true) {
+            if (groupResult.ok) {
               await sendRequest("sendMessage", {
                 chat_id,
-                text: "❌ ذخیره آنبن در ربات ناموفق بود؛ عملیات متوقف شد."
+                text: `👋 کاربر ${targetId} از گروه سمباح B خارج شد.\nامیدواریم دوباره ببینیمت! ❤️`
               });
-              return new Response("OK");
+            } else {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: `❌ بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
+              });
             }
 
+            return new Response("OK");
+          }
+
+          // Group unban only; bot ban list is not changed
+          if (command === "آنبن" || command === "ان بن") {
             const groupResult = await sendRequest("unbanChatMember", {
               chat_id: CHAT_ID_SAMBAH_B,
               user_id: targetId
@@ -630,22 +623,15 @@ export default {
             await sendRequest("sendMessage", {
               chat_id,
               text: groupResult.ok
-                ? `✅ کاربر ${targetId} از ربات و گروه آنبن شد.`
-                : `⚠️ کاربر ${targetId} از ربات آنبن شد؛ اما رفع بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
+                ? `✅ کاربر ${targetId} فقط از گروه سمباح B آنبن شد.`
+                : `❌ رفع بن گروه ناموفق بود: ${groupResult.description || groupResult.error || "خطای نامشخص"}`
             });
 
             return new Response("OK");
           }
 
+          // Invite link through private chat
           if (command === "دعوت") {
-            if (isBanned(targetId)) {
-              await sendRequest("sendMessage", {
-                chat_id,
-                text: "⛔ این کاربر هنوز از ربات بن است؛ ابتدا او را آنبن کن."
-              });
-              return new Response("OK");
-            }
-
             const inviteLink = await getLink(env, CHAT_ID_SAMBAH_B);
 
             if (!inviteLink || !/^https?:\/\//i.test(inviteLink)) {
@@ -661,12 +647,30 @@ export default {
               text: `سلام ✨\n\nبرای ورود به گروه سمباح از لینک زیر استفاده کن:\n${inviteLink}`
             });
 
-            await sendRequest("sendMessage", {
-              chat_id,
-              text: pvResult.ok
-                ? `✅ لینک دعوت برای کاربر ${targetId} در PV ارسال شد.`
-                : `⚠️ ارسال پیام خصوصی به کاربر ${targetId} ناموفق بود.\nممکن است هنوز ربات را Start نکرده باشد یا دریافت پیام خصوصی را مسدود کرده باشد.\nجزئیات: ${pvResult.description || pvResult.error || "نامشخص"}`
-            });
+            if (pvResult.ok) {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: `✅ لینک دعوت برای کاربر ${targetId} در PV ارسال شد.`
+              });
+            } else {
+              const errorText = String(
+                pvResult.description || pvResult.error || ""
+              ).toLowerCase();
+
+              const notStarted =
+                errorText.includes("chat not found") ||
+                errorText.includes("user hasn't started") ||
+                errorText.includes("user has not started") ||
+                errorText.includes("bot can't initiate conversation") ||
+                errorText.includes("bot cannot initiate conversation");
+
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: notStarted
+                  ? "❌ این کاربر هنوز ربات را استارت نکرده است؛ ابتدا باید ربات را Start کند."
+                  : `⚠️ ارسال پیام خصوصی ناموفق بود.\nممکن است کاربر دریافت پیام را مسدود کرده باشد.\nجزئیات: ${pvResult.description || pvResult.error || "خطای نامشخص"}`
+              });
+            }
 
             return new Response("OK");
           }
@@ -939,11 +943,25 @@ export default {
 
             const replyMarkup = await getWelcomeKeyboard(env, linksLocked);
 
-            await sendRequest("sendMessage", {
+            const welcomeResult = await sendRequest("sendMessage", {
               chat_id: CHAT_ID_SAMBAH_B,
               text: welcomeText,
               reply_markup: replyMarkup
             });
+
+            if (!welcomeResult.ok) {
+              const welcomeError =
+                welcomeResult.description ||
+                welcomeResult.error ||
+                "خطای نامشخص";
+
+              for (const admin of BOT_ADMINS) {
+                await sendRequest("sendMessage", {
+                  chat_id: admin,
+                  text: `⚠️ ارسال خوش‌آمدگویی در سمباح B ناموفق بود.\nآیدی عضو: ${userId}\nخطای API: ${welcomeError}`
+                });
+              }
+            }
           }
         }
         return new Response("OK");

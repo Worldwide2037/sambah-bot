@@ -777,31 +777,6 @@ export default {
               });
 
               return new Response("OK");
-            });
-                return new Response("OK");
-              }
-
-              const r = await sendRequest("sendMessage", {
-                chat_id: CHAT_ID_SAMBAH_B,
-                text: msg.text
-              });
-
-              delete adminStates[user_id];
-              const cleared = await setKV(env, "admin_states", adminStates);
-
-              let resultText = r.ok
-                ? "✅ اطلاع‌رسانی با موفقیت در گروه سمباح B ارسال شد."
-                : "❌ ارسال پیام در گروه سمباح B ناموفق بود.";
-
-              if (!cleared) {
-                resultText += "\n⚠️ پاک‌سازی وضعیت ارسال ذخیره نشد.";
-              }
-
-              await sendRequest("sendMessage", {
-                chat_id,
-                text: resultText
-              });
-              return new Response("OK");
             }
           }
         }

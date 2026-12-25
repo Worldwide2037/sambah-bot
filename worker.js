@@ -34,7 +34,7 @@ const FALLBACK_LINKS = {
   [CHAT_ID_DOORHAMI]: "https://ble.ir/join/BLpdsfohEX",
 };
 
-const PV_WELCOME_TEXT = `درود ✨
+const PV_WELCOME_TEXT = `درود 
 𓄂SAMBAH𓆃عضو گیری میکند کلن بزرگ
 مهم نیست امروز شروع کرده باشی در هر سطحی هر لولی حتی تازه کارترین هارو قوی میکنیم 🚀
 
@@ -161,10 +161,10 @@ async function getWelcomeKeyboard(env, linksLocked) {
   const l4 = "https://ble.ir/GROUPMAFIASAMBAH";
   return JSON.stringify({
     inline_keyboard: [
-      [{ text: "💬 𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)", url: l1 }],
       [{ text: "🔔 𝐒𝐚𝐦𝐛𝐚𝐡 𝐍𝐞𝐰𝐬 (𝐁)", url: l2 }],
+      [{ text: "💬 𝐒𝐚𝐦𝐛𝐚𝐡 𝐆𝐓 (𝐁)", url: l1 }],
       [{ text: "⚔️ 𝐒𝐚𝐦𝐛𝐚𝐡 𝐀𝐭𝐭𝐚𝐜𝐤𝐬", url: l3 }],
-      [{ text: "💎𝐒𝐀𝐌𝐁𝐀𝐇 𝐊𝐀𝐃𝐄𝐇💎", url: l4 }]
+      [{ text: "🎭𝗚𝗥𝗢𝗨𝗣𝗠𝗔𝗙𝗜𝗔𝗦𝗔𝗠𝗕𝗔𝗛🎭", url: "https://ble.ir/GROUPMAFIASAMBAH" }]
     ]
   });
 }
@@ -377,8 +377,11 @@ export default {
           }
 
           const st = adminStates[user_id];
+
+          // پاسخ ادمین به گزارش
           if (st && st.step === "waiting_for_admin_reply" && msg.text) {
             const rep = reports[st.report_id];
+
             if (rep) {
               await sendRequest("sendMessage", {
                 chat_id: rep.sender_id,
@@ -386,9 +389,27 @@ export default {
                 reply_markup: getUserReplyKeyboard(st.report_id)
               });
             }
+
             delete adminStates[user_id];
             await setKV(env, "admin_states", adminStates);
-            await sendRequest("sendMessage", { chat_id: user_id, text: "✅ پاسخ شما برای کاربر ارسال شد." });
+
+            await sendRequest("sendMessage", {
+              chat_id: user_id,
+              text: "✅ پاسخ شما برای کاربر ارسال شد."
+            });
+
+            return new Response("OK");
+          }
+
+          // تشخیص گم شدن وضعیت ادمین
+          if (isAdmin(user_id) && msg.text && !st && msg.text.trim() !== "/start") {
+            console.error("ADMIN STATE MISSING:", user_id);
+
+            await sendRequest("sendMessage", {
+              chat_id: user_id,
+              text: "⚠️ وضعیت عملیات مدیریتی پیدا نشد. لطفاً دوباره دکمه عملیات را انتخاب کنید."
+            });
+
             return new Response("OK");
           }
 
@@ -399,10 +420,8 @@ export default {
               const kb = JSON.stringify({
                 inline_keyboard: [
                   [{ text: "📢 ارسال پیام سراسری", callback_data: "admin_broadcast" }],
-                  [{ text: "🎬 تغییر فیلم خوش‌آمدگویی", callback_data: "change_video" }],
                   [{ text: "🔒 قفل کردن لینک‌ها", callback_data: "lock_links" }],
                   [{ text: "🔓 باز کردن لینک‌ها", callback_data: "unlock_links" }],
-                  [{ text: "🦉 پیدا کردن جغدها", callback_data: "find_owls" }],
                   [{ text: "🚫 بن کردن کاربر", callback_data: "admin_ban" }],
                   [{ text: "✅ آنبن کردن کاربر", callback_data: "admin_unban" }],
                   [{ text: "📋 لیست کاربران بن شده", callback_data: "list_banned" }]
@@ -532,21 +551,34 @@ export default {
               return new Response("OK");
             }
             if (st.step === "get_broadcast_text" && msg.text) {
-              let success = 0;
-              if (st.target === "all_groups") {
-                for (const cid in CHATS_INFO) {
-                  const r = await sendRequest("sendMessage", { chat_id: cid, text: msg.text });
-                  if (r.ok) success++;
-                }
-              } else {
-                if (Object.prototype.hasOwnProperty.call(CHATS_INFO, st.target)) {
-                  const r = await sendRequest("sendMessage", { chat_id: st.target, text: msg.text });
-                  if (r.ok) success++;
-                }
+              if (st.target !== "sambah_b") {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: "❌ مقصد پیام همگانی معتبر نیست."
+                });
+                return new Response("OK");
               }
+
+              const r = await sendRequest("sendMessage", {
+                chat_id: CHAT_ID_SAMBAH_B,
+                text: msg.text
+              });
+
               delete adminStates[user_id];
-              await setKV(env, "admin_states", adminStates);
-              await sendRequest("sendMessage", { chat_id, text: `✅ به ${success} گپ ارسال شد.` });
+              const cleared = await setKV(env, "admin_states", adminStates);
+
+              let resultText = r.ok
+                ? "✅ اطلاع‌رسانی با موفقیت در گروه سمباح B ارسال شد."
+                : "❌ ارسال پیام در گروه سمباح B ناموفق بود.";
+
+              if (!cleared) {
+                resultText += "\n⚠️ پاک‌سازی وضعیت ارسال ذخیره نشد.";
+              }
+
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: resultText
+              });
               return new Response("OK");
             }
           }
@@ -776,11 +808,29 @@ export default {
 
         if (data === "admin_ban") {
           adminStates[user_id] = { step: "waiting_for_ban_id" };
-          await setKV(env, "admin_states", adminStates);
+          const saved = await setKV(env, "admin_states", adminStates);
+          const check = await getKV(env, "admin_states", {});
+          if (!saved || check?.[user_id]?.step !== "waiting_for_ban_id") {
+            console.error("ADMIN STATE VERIFY FAILED: ban", user_id);
+            await sendRequest("sendMessage", {
+              chat_id: user_id,
+              text: "❌ ذخیره یا بازیابی وضعیت بن ناموفق بود. عملیات متوقف شد."
+            });
+            return new Response("OK");
+          }
           await sendRequest("sendMessage", { chat_id: user_id, text: "🚫 **آیدی عددی کاربر را برای بن کردن بفرستید:**" });
         } else if (data === "admin_unban") {
           adminStates[user_id] = { step: "waiting_for_unban_id" };
-          await setKV(env, "admin_states", adminStates);
+          const saved = await setKV(env, "admin_states", adminStates);
+          const check = await getKV(env, "admin_states", {});
+          if (!saved || check?.[user_id]?.step !== "waiting_for_unban_id") {
+            console.error("ADMIN STATE VERIFY FAILED: unban", user_id);
+            await sendRequest("sendMessage", {
+              chat_id: user_id,
+              text: "❌ ذخیره یا بازیابی وضعیت آنبن ناموفق بود. عملیات متوقف شد."
+            });
+            return new Response("OK");
+          }
           await sendRequest("sendMessage", { chat_id: user_id, text: "✅ **آیدی عددی کاربر را برای آنبن کردن بفرستید:**" });
         } else if (data === "list_banned") {
           if (bannedUsers.length) {
@@ -817,7 +867,7 @@ export default {
         } else if (data === "admin_broadcast") {
           adminStates[user_id] = { step: "choose_target" };
           await setKV(env, "admin_states", adminStates);
-          const kb = JSON.stringify({ inline_keyboard: [[{ text: "پیوی همه", callback_data: "target_pv" }], [{ text: "یک گپ", callback_data: "target_group" }], [{ text: "همه گپ‌ها", callback_data: "target_all" }]] });
+          const kb = JSON.stringify({ inline_keyboard: [[{ text: "پیوی همه", callback_data: "target_pv" }], [{ text: "گروه سمباح B", callback_data: "target_group" }]] });
           await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کجا؟", reply_markup: kb });
         } else if (data === "change_video") {
           adminStates[user_id] = { step: "waiting_for_video" };
@@ -825,29 +875,39 @@ export default {
           await sendRequest("sendMessage", { chat_id: user_id, text: "🎬 **فیلم جدید رو بفرست:**" });
         } else if (data === "target_pv") {
           adminStates[user_id] = { step: "get_text", target: "pv" };
-          await setKV(env, "admin_states", adminStates);
+          const saved = await setKV(env, "admin_states", adminStates);
+          const check = await getKV(env, "admin_states", {});
+          if (!saved || check?.[user_id]?.step !== "get_text" || check?.[user_id]?.target !== "pv") {
+            console.error("ADMIN STATE VERIFY FAILED: broadcast PV", user_id);
+            await sendRequest("sendMessage", {
+              chat_id: user_id,
+              text: "❌ ذخیره یا بازیابی وضعیت پیام همگانی ناموفق بود."
+            });
+            return new Response("OK");
+          }
           await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
-        } else if (data === "target_all") {
-          adminStates[user_id] = { step: "get_broadcast_text", target: "all_groups" };
-          await setKV(env, "admin_states", adminStates);
-          await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
-        } else if (data === "target_group") {
-          adminStates[user_id] = { step: "choose_group" };
-          await setKV(env, "admin_states", adminStates);
-          const kb = Object.entries(CHATS_INFO).map(([cid, cname]) => [{ text: cname, callback_data: `broadcast_${cid}` }]);
-          await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کدوم گپ؟", reply_markup: JSON.stringify({ inline_keyboard: kb }) });
+         } else if (data === "target_all" || data === "target_group") {
+          adminStates[user_id] = { step: "get_broadcast_text", target: "sambah_b" };
+          const saved = await setKV(env, "admin_states", adminStates);
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: saved ? "📝 متن پیام برای گروه سمباح B رو بفرست:" : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."
+          });
         } else if (data.startsWith("broadcast_")) {
           const target_cid = data.slice("broadcast_".length);
-          if (!Object.prototype.hasOwnProperty.call(CHATS_INFO, target_cid)) {
+          if (target_cid !== CHAT_ID_SAMBAH_B) {
             await sendRequest("sendMessage", {
               chat_id: user_id,
               text: "❌ این گروه در فهرست گروه‌های مجاز نیست."
             });
             return new Response("OK");
           }
-          adminStates[user_id] = { step: "get_broadcast_text", target: target_cid };
-          await setKV(env, "admin_states", adminStates);
-          await sendRequest("sendMessage", { chat_id: user_id, text: "📝 متن رو بفرست:" });
+          adminStates[user_id] = { step: "get_broadcast_text", target: "sambah_b" };
+          const saved = await setKV(env, "admin_states", adminStates);
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: saved ? "📝 متن پیام برای گروه سمباح B رو بفرست:" : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."
+          });
         }
         return new Response("OK");
       }
@@ -861,12 +921,29 @@ export default {
           return new Response("OK");
         }
         if (chat_id === CHAT_ID_SAMBAH_B) {
-          const currentVideoId = (await env.BALE_KV.get("video_id")) || DEFAULT_VIDEO_ID;
           for (const member of msg.new_chat_members) {
             if (member.is_bot) continue;
-            if (currentVideoId && currentVideoId !== "YOUR_DEFAULT_VIDEO_ID_HERE") {
-              await sendVideoToTarget(env, currentVideoId, member.first_name || "دوست عزیز", linksLocked);
-            }
+
+            const userName = member.first_name || "دوست عزیز";
+            const userId = member.id;
+
+            const welcomeText = `🌟 سلام ${userName} (${userId})، به خانواده بزرگ سمباح خوش اومدی! من ربات رسمی کلن سمباح هستم.
+
+𓄂 SAMBAH 𓆃
+
+اینجا قراره کنار هم پیشرفت کنیم، قوی‌تر بشیم و لحظات خوبی بسازیم. 🚀
+
+برای شروع و آشنایی با کلن، از دکمه‌های زیر استفاده کن.
+
+❤️ خوش اومدی به سمباح!`;
+
+            const replyMarkup = await getWelcomeKeyboard(env, linksLocked);
+
+            await sendRequest("sendMessage", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              text: welcomeText,
+              reply_markup: replyMarkup
+            });
           }
         }
         return new Response("OK");

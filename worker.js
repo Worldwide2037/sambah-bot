@@ -844,14 +844,16 @@ export default {
               ? {
                   can_send_messages: false,
                   can_send_media_messages: false,
-                  can_send_link_message: false,
-                  can_send_forwarded_message: false
+                  can_send_polls: false,
+                  can_send_other_messages: false,
+                  can_add_web_page_previews: false
                 }
               : {
                   can_send_messages: true,
                   can_send_media_messages: true,
-                  can_send_link_message: true,
-                  can_send_forwarded_message: true
+                  can_send_polls: true,
+                  can_send_other_messages: true,
+                  can_add_web_page_previews: true
                 };
 
             const muteResult = await sendRequest("restrictChatMember", {
@@ -978,7 +980,7 @@ export default {
 
               await sendRequest("sendMessage", {
                 chat_id,
-                text: `❌ خطای دریافت لینک تازه\nAPI ok: ${String(freshResult?.ok)}\nدلیل API: ${apiReason}\nنوع نتیجه: ${resultType}\nفرمت لینک معتبر: ${formatOK}`
+                text: `❌ خطای دریافت لینک تازه\nAPI ok: ${String(freshResult?.ok)}\nدلیل API: ${apiReason}\nنوع نتیجه: ${resultType}\nفرمت لینک معتبر: ${formatOK}\nنتیجه خام: ${String(freshResult?.result).slice(0, 300)}`
               });
 
               return new Response("OK");

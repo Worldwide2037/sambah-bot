@@ -275,6 +275,8 @@ export default {
       let reportCounter = await getKV(env, "report_counter", 0);
       const adminStates = await getKV(env, "admin_states", {});
       let bannedUsers = await getKV(env, "banned", []);
+      let mutedUsers = await getKV(env, "muted_users", []);
+      if (!Array.isArray(mutedUsers)) mutedUsers = [];
       const usersDB = await getKV(env, "users", {});
       const linksLocked = await getKV(env, "links_locked", false);
 
@@ -603,7 +605,8 @@ export default {
                   [{ text: "🔓 باز کردن لینک‌ها", callback_data: "unlock_links" }],
                   [{ text: "🚫 مسدود کردن کاربر", callback_data: "admin_ban" }],
                   [{ text: "✅ آنبن کردن کاربر", callback_data: "admin_unban" }],
-                  [{ text: " لیست کاربران بن شده", callback_data: "list_banned" }]
+                  [{ text: " لیست کاربران بن شده", callback_data: "list_banned" }],
+                  [{ text: "📊 آمار ربات", callback_data: "admin_stats" }]
                 ]
               });
               await sendRequest("sendMessage", { chat_id, text: "👑 **پنل مدیریت**\nخوش آمدید ادمین عزیز.", reply_markup: kb, parse_mode: "Markdown" });
@@ -790,7 +793,9 @@ export default {
           "ان بن",
           "رفع بن",
           "لف",
-          "دعوت"
+          "دعوت",
+          "سکوت",
+          "رفع سکوت"
         ];
 
         if (
@@ -818,6 +823,71 @@ export default {
               chat_id,
               text: "❌ باید روی پیام یک کاربر واقعی یا پیام خروج او ریپلای کنی و دستور را بفرستی."
             });
+            return new Response("OK");
+          }
+
+          // SAMBAH_PERMANENT_MUTE_V1
+          // Permanent mute and unmute for Sambah B
+          if (command === "سکوت" || command === "رفع سکوت") {
+
+            if (isAdmin(targetId)) {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: "❌ امکان سکوت‌کردن مدیران وجود ندارد."
+              });
+              return new Response("OK");
+            }
+
+            const shouldMute = command === "سکوت";
+
+            const permissions = shouldMute
+              ? {
+                  can_send_messages: false,
+                  can_send_media_messages: false,
+                  can_send_link_message: false,
+                  can_send_forwarded_message: false
+                }
+              : {
+                  can_send_messages: true,
+                  can_send_media_messages: true,
+                  can_send_link_message: true,
+                  can_send_forwarded_message: true
+                };
+
+            const muteResult = await sendRequest("restrictChatMember", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              user_id: targetId,
+              permissions
+            });
+
+            if (muteResult?.ok) {
+
+              if (shouldMute) {
+                if (!mutedUsers.includes(targetId)) {
+                  mutedUsers.push(targetId);
+                }
+              } else {
+                mutedUsers = mutedUsers.filter(
+                  uid => String(uid) !== targetId
+                );
+              }
+
+              await setKV(env, "muted_users", mutedUsers);
+
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: shouldMute
+                  ? `🔇 سکوت دائمی کاربر ${targetUser.first_name || "بدون نام"} فعال شد.`
+                  : `🔊 سکوت کاربر ${targetUser.first_name || "بدون نام"} برداشته شد.`
+              });
+
+            } else {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: `❌ ${shouldMute ? "فعال‌سازی سکوت" : "رفع سکوت"} ناموفق بود: ${muteResult?.description || muteResult?.error || "خطای نامشخص"}`
+              });
+            }
+
             return new Response("OK");
           }
 
@@ -863,6 +933,30 @@ export default {
 
           // Always export a fresh Sambah B invite link.
 // Never use a saved or fallback link for this command.
+            const previousInvite = await getKV(
+              env,
+              "sambah_b_primary_invite",
+              ""
+            );
+
+            if (typeof previousInvite === "string" && previousInvite) {
+              const revokeResult = await sendRequest(
+                "revokeChatInviteLink",
+                {
+                  chat_id: CHAT_ID_SAMBAH_B,
+                  invite_link: previousInvite
+                }
+              );
+
+              if (!revokeResult?.ok) {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: `❌ باطل‌سازی لینک قبلی ناموفق بود. لینک تازه ساخته نشد.\nدلیل: ${revokeResult?.description || revokeResult?.error || "خطای نامشخص"}`
+                });
+                return new Response("OK");
+              }
+            }
+
             const freshResult = await sendRequest(
               "exportChatInviteLink",
               { chat_id: CHAT_ID_SAMBAH_B }
@@ -875,9 +969,16 @@ export default {
                 : "";
 
             if (!inviteLink) {
+              const apiReason = freshResult?.description ||
+                freshResult?.error || "بدون توضیح";
+              const resultType = typeof freshResult?.result;
+              const resultIsString = resultType === "string";
+              const formatOK = resultIsString &&
+                /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(freshResult.result);
+
               await sendRequest("sendMessage", {
                 chat_id,
-                text: "❌ دریافت لینک دعوت تازه از گروه سمباح B ناموفق بود. هیچ لینک قدیمی یا ذخیره‌شده‌ای ارسال نشد. دسترسی مدیریت لینک دعوت ربات را بررسی کنید."
+                text: `❌ خطای دریافت لینک تازه\nAPI ok: ${String(freshResult?.ok)}\nدلیل API: ${apiReason}\nنوع نتیجه: ${resultType}\nفرمت لینک معتبر: ${formatOK}`
               });
 
               return new Response("OK");
@@ -892,6 +993,7 @@ export default {
 
             currentLinks[CHAT_ID_SAMBAH_B] = inviteLink;
             await setKV(env, "current_links", currentLinks);
+            await setKV(env, "sambah_b_primary_invite", inviteLink);
 
             const pvResult = await sendRequest("sendMessage", {
               chat_id: targetId,
@@ -1125,7 +1227,39 @@ export default {
 
         if (!isAdmin(user_id)) return new Response("OK");
 
-        if (data === "admin_ban") {
+        if (data === "admin_stats") {
+          const totalUsers = Object.keys(usersDB || {}).length;
+
+          const bannedRegistered = Object.keys(usersDB || {})
+            .filter(uid => bannedUsers.includes(String(uid))).length;
+
+          const freeUsers = totalUsers - bannedRegistered;
+          const totalBanned = bannedUsers.length;
+          const totalTickets = Object.keys(reports || {}).length;
+          const totalAdmins = BOT_ADMINS.length;
+
+          const bannedPercent = totalUsers > 0
+            ? ((bannedRegistered / totalUsers) * 100).toFixed(1)
+            : "0.0";
+
+          const statsText = `📊 **آمار ربات سمباح**
+
+👥 کل کاربران ثبت‌شده: ${totalUsers}
+✅ کاربران آزاد: ${freeUsers}
+🚫 کاربران مسدودشده: ${bannedRegistered}
+📋 کل شناسه‌های بن: ${totalBanned}
+📩 تعداد تیکت‌ها: ${totalTickets}
+👑 تعداد مدیران: ${totalAdmins}
+
+📈 درصد کاربران مسدودشده: ${bannedPercent}%`;
+
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: statsText,
+            parse_mode: "Markdown"
+          });
+
+        } else if (data === "admin_ban") {
           adminStates[user_id] = { step: "waiting_for_ban_id" };
           const saved = await setKV(env, "admin_states", adminStates);
           const check = await getKV(env, "admin_states", {});

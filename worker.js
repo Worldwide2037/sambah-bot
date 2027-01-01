@@ -1079,16 +1079,19 @@ export default {
         if (msg.text) {
           const text = msg.text.trim();
 
-          // آمار گروه سمباح B؛ فقط برای ادمین‌های واقعی گروه
+          // آمار گروه سمباح B؛ ادمین‌های ربات و مدیران گروه مجازند
           if (text === "آمار" && chat_id === CHAT_ID_SAMBAH_B) {
-            const requesterRole = await sendRequest("getChatMember", {
-              chat_id: CHAT_ID_SAMBAH_B,
-              user_id
-            });
-            const requesterStatus = String(requesterRole?.result?.status || "").toLowerCase();
-            const isGroupAdmin = requesterRole?.ok === true &&
-              (requesterStatus === "administrator" || requesterStatus === "creator");
-            if (!isGroupAdmin) return new Response("OK");
+            let commandAllowed = isAdmin(user_id);
+            if (!commandAllowed) {
+              const requesterRole = await sendRequest("getChatMember", {
+                chat_id: CHAT_ID_SAMBAH_B,
+                user_id
+              });
+              const requesterStatus = String(requesterRole?.result?.status || "").toLowerCase();
+              commandAllowed = requesterRole?.ok === true &&
+                (requesterStatus === "administrator" || requesterStatus === "creator");
+            }
+            if (!commandAllowed) return new Response("OK");
 
             const memberCountResult = await sendRequest("getChatMembersCount", {
               chat_id: CHAT_ID_SAMBAH_B

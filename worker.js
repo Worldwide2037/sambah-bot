@@ -1168,9 +1168,9 @@ export default {
               permissions: JSON.stringify({
                 can_send_messages: permission,
                 can_send_media_messages: permission,
-                can_send_polls: permission,
-                can_send_other_messages: permission,
-                can_add_web_page_previews: permission
+                can_send_link_message: permission,
+                can_send_forwarded_message: permission,
+                can_reply_to_story: permission
               })
             });
 

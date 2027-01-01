@@ -161,8 +161,23 @@ async function deleteAdminState(env, userId) {
 }
 
 async function recordSambahActivity(env, msg, kind = "message") {
-  const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
-  return await statsObject.recordActivity(msg, kind);
+  try {
+    const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
+    return await statsObject.recordActivity(msg, kind);
+  } catch (error) {
+    console.error("SAMBAH ACTIVITY WRITE FAILED:", kind, String(error));
+    return null;
+  }
+}
+
+async function getSambahStats(env) {
+  try {
+    const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
+    return await statsObject.getStats();
+  } catch (error) {
+    console.error("SAMBAH STATS READ FAILED:", String(error));
+    return null;
+  }
 }
 
 function isLinkTimeBlocked() {
@@ -672,6 +687,11 @@ export default {
         }
         if (msg.from?.is_bot || BLOCKED_ROBOTS.includes(user_id)) return new Response("OK");
 
+        // ثبت همه پیام‌های گروه در Durable Object، پیش از بررسی عضویت اجباری
+        if (chat_id === CHAT_ID_SAMBAH_B) {
+          await recordSambahActivity(env, msg);
+        }
+
         // SAMBAH_FORCE_JOIN_V1: block non-members in PV and Sambah B
         if (
           (chat_id === user_id || chat_id === CHAT_ID_SAMBAH_B) &&
@@ -697,10 +717,6 @@ export default {
           }
         }
 
-
-        if (chat_id === CHAT_ID_SAMBAH_B) {
-          await recordSambahActivity(env, msg);
-        }
 
         // Link moderation: Sambah B only; admins are exempt
         if (
@@ -1282,7 +1298,15 @@ export default {
               Number.isFinite(Number(memberCountResult.result))
               ? Number(memberCountResult.result)
               : null;
-            const activity = await env.SAMBAH_STATS.getByName("sambah-b").getStats();
+            const activity = await getSambahStats(env);
+            if (!activity) {
+              await sendRequest("sendMessage", {
+                chat_id: CHAT_ID_SAMBAH_B,
+                text: "❌ دریافت آمار از حافظهٔ پایدار ناموفق بود. لطفاً کمی بعد دوباره تلاش کنید.",
+                reply_to_message_id: msg.message_id
+              });
+              return new Response("OK");
+            }
             const totalUsers = Object.keys(usersDB || {}).length;
             const bannedRegistered = Object.keys(usersDB || {})
               .filter(uid => bannedUsers.includes(String(uid))).length;
@@ -1525,6 +1549,7 @@ export default {
           const totalBanned = bannedUsers.length;
           const totalTickets = Object.keys(reports || {}).length;
           const totalAdmins = BOT_ADMINS.length;
+          const groupActivity = await getSambahStats(env);
 
           const bannedPercent = totalUsers > 0
             ? ((bannedRegistered / totalUsers) * 100).toFixed(1)
@@ -1538,6 +1563,12 @@ export default {
 📋 کل شناسه‌های بن: ${totalBanned}
 📩 تعداد تیکت‌ها: ${totalTickets}
 👑 تعداد مدیران: ${totalAdmins}
+
+📊 **آمار گروه سمباح B**
+💬 پیام‌های ثبت‌شده: ${groupActivity?.total_messages ?? "نامشخص"}
+➕ اعضای واردشده: ${groupActivity?.members_joined ?? "نامشخص"}
+➖ اعضای خارج‌شده: ${groupActivity?.members_left ?? "نامشخص"}
+🔗 پیام‌های دارای لینک: ${groupActivity?.links ?? "نامشخص"}
 
 📈 درصد کاربران مسدودشده: ${bannedPercent}%`;
 

@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 // ================== CONFIG ==================
 const BOT_TOKEN = '136040184:C9fpTFM_-7U86oVtzdVtAkMDsHq_NUX7Noc';
 const DEFAULT_VIDEO_ID = "2065233217:-3073941890575163648:1:ce0416637be3d079d78a0c4662b122844c174c1f29cc90d5";
@@ -119,36 +120,8 @@ async function setKV(env, key, val) {
 }
 
 async function recordSambahActivity(env, msg, kind = "message") {
-  const key = "sambah_b_activity_v1";
-  const stats = await getKV(env, key, {
-    started_at: new Date().toISOString(),
-    total_messages: 0,
-    text: 0, photo: 0, video: 0, gif: 0, sticker: 0,
-    voice: 0, audio: 0, document: 0, video_note: 0,
-    contact: 0, location: 0, links: 0,
-    members_joined: 0, members_left: 0
-  });
-  if (kind === "joined") {
-    stats.members_joined = Number(stats.members_joined || 0) + 1;
-  } else if (kind === "left") {
-    stats.members_left = Number(stats.members_left || 0) + 1;
-  } else {
-    stats.total_messages = Number(stats.total_messages || 0) + 1;
-    if (msg.text) stats.text = Number(stats.text || 0) + 1;
-    if (msg.photo) stats.photo = Number(stats.photo || 0) + 1;
-    if (msg.video) stats.video = Number(stats.video || 0) + 1;
-    if (msg.animation) stats.gif = Number(stats.gif || 0) + 1;
-    if (msg.sticker) stats.sticker = Number(stats.sticker || 0) + 1;
-    if (msg.voice) stats.voice = Number(stats.voice || 0) + 1;
-    if (msg.audio) stats.audio = Number(stats.audio || 0) + 1;
-    if (msg.document) stats.document = Number(stats.document || 0) + 1;
-    if (msg.video_note) stats.video_note = Number(stats.video_note || 0) + 1;
-    if (msg.contact) stats.contact = Number(stats.contact || 0) + 1;
-    if (msg.location || msg.venue) stats.location = Number(stats.location || 0) + 1;
-    if (messageHasLink(msg)) stats.links = Number(stats.links || 0) + 1;
-  }
-  await setKV(env, key, stats);
-  return stats;
+  const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
+  return await statsObject.recordActivity(msg, kind);
 }
 
 function isLinkTimeBlocked() {
@@ -277,6 +250,70 @@ async function sendVideoToTarget(env, videoFileId, userName = "دوست عزیز
     parse_mode: "Markdown",
     reply_markup: replyMarkup
   });
+}
+
+// Durable storage for Sambah B activity counters (separate from daily KV write quota).
+export class SambahStats extends DurableObject {
+  async readLegacyStats() {
+    const defaults = {
+      started_at: new Date().toISOString(),
+      total_messages: 0,
+      text: 0, photo: 0, video: 0, gif: 0, sticker: 0,
+      voice: 0, audio: 0, document: 0, video_note: 0,
+      contact: 0, location: 0, links: 0,
+      members_joined: 0, members_left: 0
+    };
+    try {
+      const raw = await this.env.BALE_KV.get("sambah_b_activity_v1");
+      if (!raw) return defaults;
+      const legacy = JSON.parse(raw);
+      return { ...defaults, ...legacy };
+    } catch (error) {
+      console.error("SAMBAH LEGACY STATS READ FAILED:", String(error));
+      return defaults;
+    }
+  }
+
+  async getStats() {
+    const current = await this.ctx.storage.get("stats");
+    if (current) return current;
+    const seed = await this.readLegacyStats();
+    return await this.ctx.storage.transaction(async (txn) => {
+      const latest = await txn.get("stats");
+      if (latest) return latest;
+      await txn.put("stats", seed);
+      return seed;
+    });
+  }
+
+  async recordActivity(msg, kind = "message") {
+    const current = await this.ctx.storage.get("stats");
+    const seed = current || await this.readLegacyStats();
+    return await this.ctx.storage.transaction(async (txn) => {
+      const stats = await txn.get("stats") || seed;
+      if (kind === "joined") {
+        stats.members_joined = Number(stats.members_joined || 0) + 1;
+      } else if (kind === "left") {
+        stats.members_left = Number(stats.members_left || 0) + 1;
+      } else {
+        stats.total_messages = Number(stats.total_messages || 0) + 1;
+        if (msg.text) stats.text = Number(stats.text || 0) + 1;
+        if (msg.photo) stats.photo = Number(stats.photo || 0) + 1;
+        if (msg.video) stats.video = Number(stats.video || 0) + 1;
+        if (msg.animation) stats.gif = Number(stats.gif || 0) + 1;
+        if (msg.sticker) stats.sticker = Number(stats.sticker || 0) + 1;
+        if (msg.voice) stats.voice = Number(stats.voice || 0) + 1;
+        if (msg.audio) stats.audio = Number(stats.audio || 0) + 1;
+        if (msg.document) stats.document = Number(stats.document || 0) + 1;
+        if (msg.video_note) stats.video_note = Number(stats.video_note || 0) + 1;
+        if (msg.contact) stats.contact = Number(stats.contact || 0) + 1;
+        if (msg.location || msg.venue) stats.location = Number(stats.location || 0) + 1;
+        if (messageHasLink(msg)) stats.links = Number(stats.links || 0) + 1;
+      }
+      await txn.put("stats", stats);
+      return stats;
+    });
+  }
 }
 
 // ================== MAIN HANDLER ==================
@@ -1100,7 +1137,7 @@ export default {
               Number.isFinite(Number(memberCountResult.result))
               ? Number(memberCountResult.result)
               : null;
-            const activity = await getKV(env, "sambah_b_activity_v1", {});
+            const activity = await env.SAMBAH_STATS.getByName("sambah-b").getStats();
             const totalUsers = Object.keys(usersDB || {}).length;
             const bannedRegistered = Object.keys(usersDB || {})
               .filter(uid => bannedUsers.includes(String(uid))).length;

@@ -203,6 +203,16 @@ function messageHasLink(msg) {
   return /(?:https?:\/\/|www\.)[^\s]+|\b(?:ble\.ir|t\.me|telegram\.me)\/[^\s]+|\b[a-z0-9][a-z0-9.-]*\.(?:com|net|org|ir|io|me|app|co)(?:\/[^\s]*)?/i.test(content);
 }
 
+function isLikelyAdvertisement(msg) {
+  const content = String(msg.text || msg.caption || "").toLowerCase();
+  if (!content || content.length < 12) return false;
+
+  const offer = /فروش|خرید|قیمت|تخفیف|حراج|سفارش|تبلیغ|درآمد تضمینی|کسب درآمد|شارژ ارزان|فالوور|بازدید رایگان|ثبت.?نام/.test(content);
+  const contact = /دایرکت|پیام بده|پیام دهید|ارتباط با|آیدی|ایدی|تماس بگیر|جهت سفارش|برای خرید|واتساپ|تلگرام/.test(content);
+  const promotion = /رایگان|ویژه|فقط امروز|ظرفیت محدود|بدون هزینه|تضمینی|ارزانترین|ارزان‌ترین/.test(content);
+  return (offer && contact) || (offer && promotion);
+}
+
 async function getLink(env, chatId) {
   const res = await sendRequest("exportChatInviteLink", { chat_id: chatId });
   if (res.ok) {
@@ -462,6 +472,28 @@ export class SambahStats extends DurableObject {
     });
   }
 
+  async checkDuplicateMessage(userId, messageText, now = Date.now()) {
+    const normalized = String(messageText || "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+    if (normalized.length < 5) return false;
+
+    return await this.ctx.storage.transaction(async (txn) => {
+      const key = `moderation:last_message:${String(userId)}`;
+      const previous = await txn.get(key);
+      const duplicate = !!(
+        previous &&
+        previous.text === normalized &&
+        now - Number(previous.at || 0) <= 45000
+      );
+      if (!duplicate) {
+        await txn.put(key, { text: normalized, at: now });
+      }
+      return duplicate;
+    });
+  }
+
   async recordActivity(msg, kind = "message") {
     const dayKey = this.getTehranDayKey();
     return await this.ctx.storage.transaction(async (txn) => {
@@ -529,7 +561,8 @@ export default {
         bannedUsersValue,
         mutedUsersValue,
         usersDB,
-        linksLocked
+        linksLocked,
+        moderationSettingsValue
       ] = await Promise.all([
         getKV(env, "games", {}),
         getAdminData(env, "reports", {}),
@@ -538,12 +571,17 @@ export default {
         getAdminData(env, "banned", []),
         getAdminData(env, "muted_users", []),
         getAdminData(env, "users", {}),
-        getAdminData(env, "links_locked", false)
+        getAdminData(env, "links_locked", false),
+        getAdminData(env, "moderation_settings", { spam: true, ads: true })
       ]);
       let reportCounter = reportCounterValue;
       const adminStates = adminStateUserId && savedAdminState ? { [adminStateUserId]: savedAdminState } : {};
       let bannedUsers = bannedUsersValue;
       let mutedUsers = Array.isArray(mutedUsersValue) ? mutedUsersValue : [];
+      const moderationSettings = {
+        spam: moderationSettingsValue?.spam !== false,
+        ads: moderationSettingsValue?.ads !== false
+      };
 
       const isAdmin = (uid) => BOT_ADMINS.includes(String(uid));
       const isBanned = (uid) => bannedUsers.includes(String(uid));
@@ -774,6 +812,38 @@ export default {
           return new Response("OK");
         }
 
+        // Smart moderation: Sambah B only; admins are exempt.
+        if (chat_id === CHAT_ID_SAMBAH_B && !isAdmin(user_id)) {
+          const moderationText = String(msg.text || msg.caption || "");
+          const statsObject = env.SAMBAH_STATS?.getByName?.("sambah-b");
+          if (
+            moderationSettings.spam &&
+            moderationText &&
+            statsObject &&
+            await statsObject.checkDuplicateMessage(user_id, moderationText)
+          ) {
+            const duplicateDelete = await sendRequest("deleteMessage", {
+              chat_id,
+              message_id: msg.message_id
+            });
+            if (!duplicateDelete?.ok) {
+              console.error("DUPLICATE MESSAGE DELETE FAILED:", duplicateDelete);
+            }
+            return new Response("OK");
+          }
+
+          if (moderationSettings.ads && isLikelyAdvertisement(msg)) {
+            const adDelete = await sendRequest("deleteMessage", {
+              chat_id,
+              message_id: msg.message_id
+            });
+            if (!adDelete?.ok) {
+              console.error("ADVERTISEMENT DELETE FAILED:", adDelete);
+            }
+            return new Response("OK");
+          }
+        }
+
         // Link moderation: Sambah B only; admins are exempt
         if (
           chat_id === CHAT_ID_SAMBAH_B &&
@@ -902,6 +972,8 @@ export default {
                   [{ text: "📢 ارسال پیام همگانی", callback_data: "admin_broadcast" }],
                   [{ text: "🔒 بستن لینک‌ها", callback_data: "lock_links" }],
                   [{ text: "🔓 باز کردن لینک‌ها", callback_data: "unlock_links" }],
+                  [{ text: "🛡️ ضداسپم: روشن/خاموش", callback_data: "mod_spam_toggle" }],
+                  [{ text: "📢 ضدتبلیغ: روشن/خاموش", callback_data: "mod_ads_toggle" }],
                   [{ text: "🚫 مسدود کردن کاربر", callback_data: "admin_ban" }],
                   [{ text: "✅ آنبن کردن کاربر", callback_data: "admin_unban" }],
                   [{ text: " لیست کاربران بن شده", callback_data: "list_banned" }],
@@ -1698,6 +1770,21 @@ export default {
             text: saved === true
               ? "🔓 لینک‌ها باز شد."
               : "❌ ذخیره بازکردن لینک ناموفق بود."
+          });
+        } else if (data === "mod_spam_toggle" || data === "mod_ads_toggle") {
+          const current = await getAdminData(env, "moderation_settings", { spam: true, ads: true });
+          const next = {
+            spam: current?.spam !== false,
+            ads: current?.ads !== false
+          };
+          if (data === "mod_spam_toggle") next.spam = !next.spam;
+          if (data === "mod_ads_toggle") next.ads = !next.ads;
+          const saved = await setAdminData(env, "moderation_settings", next);
+          await sendRequest("sendMessage", {
+            chat_id: user_id,
+            text: saved === true
+              ? `🛡️ تنظیمات مدیریت گروه ذخیره شد.\nضداسپم: ${next.spam ? "روشن" : "خاموش"}\nضدتبلیغ: ${next.ads ? "روشن" : "خاموش"}`
+              : "❌ ذخیره تنظیمات مدیریت گروه ناموفق بود."
           });
         } else if (data === "admin_broadcast") {
           adminStates[user_id] = { step: "choose_target" };

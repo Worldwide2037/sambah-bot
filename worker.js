@@ -1034,6 +1034,47 @@ export default {
         if (msg.text) {
           const text = msg.text.trim();
 
+          // آمار گروه سمباح B؛ فقط برای ادمین‌های مجاز
+          if (text === "آمار" && chat_id === CHAT_ID_SAMBAH_B) {
+            if (!isAdmin(user_id)) return new Response("OK");
+
+            const memberCountResult = await sendRequest("getChatMembersCount", {
+              chat_id: CHAT_ID_SAMBAH_B
+            });
+
+            const memberCount = memberCountResult?.ok === true &&
+              Number.isFinite(Number(memberCountResult.result))
+              ? Number(memberCountResult.result)
+              : null;
+
+            const totalUsers = Object.keys(usersDB || {}).length;
+            const bannedRegistered = Object.keys(usersDB || {})
+              .filter(uid => bannedUsers.includes(String(uid))).length;
+            const freeUsers = Math.max(0, totalUsers - bannedRegistered);
+            const totalTickets = Object.keys(reports || {}).length;
+            const totalBanned = Array.isArray(bannedUsers) ? bannedUsers.length : 0;
+            const totalMuted = Array.isArray(mutedUsers) ? mutedUsers.length : 0;
+
+            const statsText = `📊 **آمار گروه سمباح B**
+
+👥 تعداد اعضای فعلی گروه: ${memberCount === null ? "نامشخص (خطای دریافت از بله)" : memberCount}
+🗃 کاربران ثبت‌شده در ربات: ${totalUsers}
+✅ کاربران آزاد ثبت‌شده: ${freeUsers}
+🚫 کاربران بن‌شده ثبت‌شده: ${bannedRegistered}
+📛 کل شناسه‌های بن: ${totalBanned}
+🔇 کاربران دارای سکوت: ${totalMuted}
+📩 تعداد تیکت‌های ثبت‌شده: ${totalTickets}
+👑 مدیران مجاز ربات: ${BOT_ADMINS.length}`;
+
+            await sendRequest("sendMessage", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              text: statsText,
+              parse_mode: "Markdown",
+              reply_to_message_id: msg.message_id
+            });
+            return new Response("OK");
+          }
+
           if (text === "دوز" && msg.reply_to_message) {
             const target_id = String(msg.reply_to_message.from.id);
             const target_name = msg.reply_to_message.from.first_name || "Player";

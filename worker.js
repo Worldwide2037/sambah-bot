@@ -740,6 +740,27 @@ export default {
         }
 
 
+        // SAMBAH_ENFORCE_MUTED_USERS_V1
+        // Enforce saved mute state even if Bale does not apply restrictChatMember.
+        if (
+          chat_id === CHAT_ID_SAMBAH_B &&
+          !isAdmin(user_id) &&
+          mutedUsers.includes(user_id)
+        ) {
+          const mutedDelete = await sendRequest("deleteMessage", {
+            chat_id,
+            message_id: msg.message_id
+          });
+          if (!mutedDelete?.ok) {
+            console.error("MUTED MESSAGE DELETE FAILED:", {
+              user_id,
+              message_id: msg.message_id,
+              result: mutedDelete
+            });
+          }
+          return new Response("OK");
+        }
+
         // Link moderation: Sambah B only; admins are exempt
         if (
           chat_id === CHAT_ID_SAMBAH_B &&
@@ -1139,12 +1160,18 @@ export default {
               return new Response("OK");
             }
 
-            // Bale expects numeric IDs; use the core documented permission flags.
+            // Bale expects a serialized ChatPermissions object.
+            const permission = !shouldMute;
             const muteResult = await sendRequest("restrictChatMember", {
               chat_id: numericGroupId,
               user_id: numericTargetId,
-              can_send_messages: !shouldMute,
-              can_send_media_messages: !shouldMute
+              permissions: JSON.stringify({
+                can_send_messages: permission,
+                can_send_media_messages: permission,
+                can_send_polls: permission,
+                can_send_other_messages: permission,
+                can_add_web_page_previews: permission
+              })
             });
 
             if (muteResult?.ok) {

@@ -697,7 +697,7 @@ export default {
             }
 
             delete adminStates[user_id];
-            await setAdminState(env, user_id, adminStates[user_id]);
+            await deleteAdminState(env, user_id);
 
             await sendRequest("sendMessage", {
               chat_id: user_id,
@@ -766,7 +766,7 @@ export default {
               }
 
               delete adminStates[user_id];
-              const stateSaved = await setAdminState(env, user_id, adminStates[user_id]);
+              const stateSaved = await deleteAdminState(env, user_id);
 
               let resultText = `🚫 کاربر ${target} فقط از ربات بن شد.`;
 
@@ -807,7 +807,7 @@ export default {
               }
 
               delete adminStates[user_id];
-              const stateSaved = await setAdminState(env, user_id, adminStates[user_id]);
+              const stateSaved = await deleteAdminState(env, user_id);
 
               let resultText = `✅ کاربر ${target} فقط از ربات آنبن شد.`;
 
@@ -825,7 +825,7 @@ export default {
             if (st.step === "waiting_for_video" && msg.video) {
               await env.BALE_KV.put("video_id", msg.video.file_id);
               delete adminStates[user_id];
-              await setAdminState(env, user_id, adminStates[user_id]);
+              await deleteAdminState(env, user_id);
               await sendRequest("sendMessage", {
                 chat_id,
                 text: `✅ **فیلم خوش‌آمدگویی ذخیره شد.**\n\n🔑 **آیدی این فیلم:**\n\`${msg.video.file_id}\`\n\n_(این آیدی رو کپی کن و توی کد config.py، به عنوان DEFAULT_VIDEO_ID بذار تا با ریستارت سرور پاک نشه)_`
@@ -839,7 +839,7 @@ export default {
                 if (r.ok) count++;
               }
               delete adminStates[user_id];
-              await setAdminState(env, user_id, adminStates[user_id]);
+              await deleteAdminState(env, user_id);
               await sendRequest("sendMessage", { chat_id, text: `✅ به ${count} نفر ارسال شد.` });
               return new Response("OK");
             }
@@ -893,7 +893,7 @@ export default {
               }
 
               delete adminStates[user_id];
-              const cleared = await setAdminState(env, user_id, adminStates[user_id]);
+              const cleared = await deleteAdminState(env, user_id);
 
               if (!cleared) {
                 resultText += "\n⚠️ پاک‌سازی وضعیت ارسال ذخیره نشد.";

@@ -430,23 +430,45 @@ export class SambahStats extends DurableObject {
     });
   }
 
+  getTehranDayKey() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Tehran",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+  }
+
+  createDailyStats(dayKey) {
+    return {
+      day_key: dayKey,
+      started_at: new Date().toISOString(),
+      total_messages: 0,
+      text: 0, photo: 0, video: 0, gif: 0, sticker: 0,
+      voice: 0, audio: 0, document: 0, video_note: 0,
+      contact: 0, location: 0, links: 0,
+      members_joined: 0, members_left: 0
+    };
+  }
+
   async getStats() {
-    const current = await this.ctx.storage.get("stats");
-    if (current) return current;
-    const seed = await this.readLegacyStats();
+    const dayKey = this.getTehranDayKey();
     return await this.ctx.storage.transaction(async (txn) => {
-      const latest = await txn.get("stats");
-      if (latest) return latest;
-      await txn.put("stats", seed);
-      return seed;
+      const current = await txn.get("stats");
+      if (current && current.day_key === dayKey) return current;
+      const daily = this.createDailyStats(dayKey);
+      await txn.put("stats", daily);
+      return daily;
     });
   }
 
   async recordActivity(msg, kind = "message") {
-    const current = await this.ctx.storage.get("stats");
-    const seed = current || await this.readLegacyStats();
+    const dayKey = this.getTehranDayKey();
     return await this.ctx.storage.transaction(async (txn) => {
-      const stats = await txn.get("stats") || seed;
+      let stats = await txn.get("stats");
+      if (!stats || stats.day_key !== dayKey) {
+        stats = this.createDailyStats(dayKey);
+      }
       if (kind === "joined") {
         stats.members_joined = Number(stats.members_joined || 0) + 1;
       } else if (kind === "left") {
@@ -1311,7 +1333,7 @@ export default {
             const bannedRegistered = Object.keys(usersDB || {})
               .filter(uid => bannedUsers.includes(String(uid))).length;
 
-            const statsText = `📊 **گزارش فعالیت گروه سمباح B**
+            const statsText = `📊 **گزارش فعالیت روزانه گروه سمباح B**
 
 👥 اعضای فعلی: ${memberCount === null ? "نامشخص" : memberCount}
 💬 کل پیام‌های ثبت‌شده: ${activity.total_messages || 0}
@@ -1335,7 +1357,7 @@ export default {
 🗃 کاربران ثبت‌شده در ربات: ${totalUsers}
 🚫 بن‌شده‌های ثبت‌شده: ${bannedRegistered}
 
-⏱ شروع ثبت آمار: ${activity.started_at ? new Date(activity.started_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "از اولین فعالیت ثبت‌شده"}`;
+⏱ شروع آمار امروز: ${activity.started_at ? new Date(activity.started_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "از اولین فعالیت ثبت‌شده"}`;
 
             await sendRequest("sendMessage", {
               chat_id: CHAT_ID_SAMBAH_B,

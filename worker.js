@@ -294,7 +294,35 @@ export class SambahStats extends DurableObject {
     }
   }
 
+  async migrateLegacyAdminStates() {
+    const migrated = await this.ctx.storage.get("admin_states_migrated");
+    if (migrated) return true;
+
+    let legacy = {};
+    try {
+      const raw = await this.env.BALE_KV.get("admin_states");
+      legacy = raw ? JSON.parse(raw) : {};
+      if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) legacy = {};
+    } catch (error) {
+      console.error("LEGACY ADMIN STATES READ FAILED:", String(error));
+      return false;
+    }
+
+    return await this.ctx.storage.transaction(async (txn) => {
+      if (await txn.get("admin_states_migrated")) return true;
+      for (const [userId, state] of Object.entries(legacy)) {
+        if (state && typeof state === "object") {
+          const key = `admin_state:${String(userId)}`;
+          if (!(await txn.get(key))) await txn.put(key, state);
+        }
+      }
+      await txn.put("admin_states_migrated", true);
+      return true;
+    });
+  }
+
   async getAdminState(userId) {
+    await this.migrateLegacyAdminStates();
     return await this.ctx.storage.get(`admin_state:${String(userId)}`) || null;
   }
 
@@ -383,7 +411,8 @@ export default {
       const games = await getKV(env, "games", {});
       const reports = await getKV(env, "reports", {});
       let reportCounter = await getKV(env, "report_counter", 0);
-      const adminStateUserId = String(update.message?.from?.id ?? update.callback_query?.from?.id ?? "");
+      const adminStateCandidate = String(update.message?.from?.id ?? update.callback_query?.from?.id ?? "");
+      const adminStateUserId = BOT_ADMINS.includes(adminStateCandidate) ? adminStateCandidate : "";
       const adminStateStore = env.SAMBAH_STATS.getByName("sambah-b");
       const savedAdminState = adminStateUserId ? await adminStateStore.getAdminState(adminStateUserId) : null;
       const adminStates = adminStateUserId && savedAdminState ? { [adminStateUserId]: savedAdminState } : {};

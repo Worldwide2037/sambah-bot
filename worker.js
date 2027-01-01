@@ -1586,8 +1586,9 @@ export default {
 📩 تعداد تیکت‌ها: ${totalTickets}
 👑 تعداد مدیران: ${totalAdmins}
 
-📊 **آمار گروه سمباح B**
-💬 پیام‌های ثبت‌شده: ${groupActivity?.total_messages ?? "نامشخص"}
+📊 **آمار روزانه گروه سمباح B**
+📅 تاریخ: ${groupActivity?.day_key || "نامشخص"}
+💬 پیام‌های امروز: ${groupActivity?.total_messages ?? "نامشخص"}
 ➕ اعضای واردشده: ${groupActivity?.members_joined ?? "نامشخص"}
 ➖ اعضای خارج‌شده: ${groupActivity?.members_left ?? "نامشخص"}
 🔗 پیام‌های دارای لینک: ${groupActivity?.links ?? "نامشخص"}

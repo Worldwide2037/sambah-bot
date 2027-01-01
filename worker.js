@@ -119,6 +119,26 @@ async function setKV(env, key, val) {
   }
 }
 
+async function setAdminState(env, userId, state) {
+  try {
+    const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
+    return await statsObject.setAdminState(String(userId), state);
+  } catch (error) {
+    console.error("ADMIN STATE DO WRITE FAILED:", String(userId), String(error));
+    return false;
+  }
+}
+
+async function deleteAdminState(env, userId) {
+  try {
+    const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
+    return await statsObject.deleteAdminState(String(userId));
+  } catch (error) {
+    console.error("ADMIN STATE DO DELETE FAILED:", String(userId), String(error));
+    return false;
+  }
+}
+
 async function recordSambahActivity(env, msg, kind = "message") {
   const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
   return await statsObject.recordActivity(msg, kind);
@@ -274,6 +294,26 @@ export class SambahStats extends DurableObject {
     }
   }
 
+  async getAdminState(userId) {
+    return await this.ctx.storage.get(`admin_state:${String(userId)}`) || null;
+  }
+
+  async setAdminState(userId, state) {
+    const key = `admin_state:${String(userId)}`;
+    return await this.ctx.storage.transaction(async (txn) => {
+      await txn.put(key, state);
+      return true;
+    });
+  }
+
+  async deleteAdminState(userId) {
+    const key = `admin_state:${String(userId)}`;
+    return await this.ctx.storage.transaction(async (txn) => {
+      await txn.delete(key);
+      return true;
+    });
+  }
+
   async getStats() {
     const current = await this.ctx.storage.get("stats");
     if (current) return current;
@@ -343,7 +383,10 @@ export default {
       const games = await getKV(env, "games", {});
       const reports = await getKV(env, "reports", {});
       let reportCounter = await getKV(env, "report_counter", 0);
-      const adminStates = await getKV(env, "admin_states", {});
+      const adminStateUserId = String(update.message?.from?.id ?? update.callback_query?.from?.id ?? "");
+      const adminStateStore = env.SAMBAH_STATS.getByName("sambah-b");
+      const savedAdminState = adminStateUserId ? await adminStateStore.getAdminState(adminStateUserId) : null;
+      const adminStates = adminStateUserId && savedAdminState ? { [adminStateUserId]: savedAdminState } : {};
       let bannedUsers = await getKV(env, "banned", []);
       let mutedUsers = await getKV(env, "muted_users", []);
       if (!Array.isArray(mutedUsers)) mutedUsers = [];
@@ -654,7 +697,7 @@ export default {
             }
 
             delete adminStates[user_id];
-            await setKV(env, "admin_states", adminStates);
+            await setAdminState(env, user_id, adminStates[user_id]);
 
             await sendRequest("sendMessage", {
               chat_id: user_id,
@@ -723,7 +766,7 @@ export default {
               }
 
               delete adminStates[user_id];
-              const stateSaved = await setKV(env, "admin_states", adminStates);
+              const stateSaved = await setAdminState(env, user_id, adminStates[user_id]);
 
               let resultText = `🚫 کاربر ${target} فقط از ربات بن شد.`;
 
@@ -764,7 +807,7 @@ export default {
               }
 
               delete adminStates[user_id];
-              const stateSaved = await setKV(env, "admin_states", adminStates);
+              const stateSaved = await setAdminState(env, user_id, adminStates[user_id]);
 
               let resultText = `✅ کاربر ${target} فقط از ربات آنبن شد.`;
 
@@ -782,7 +825,7 @@ export default {
             if (st.step === "waiting_for_video" && msg.video) {
               await env.BALE_KV.put("video_id", msg.video.file_id);
               delete adminStates[user_id];
-              await setKV(env, "admin_states", adminStates);
+              await setAdminState(env, user_id, adminStates[user_id]);
               await sendRequest("sendMessage", {
                 chat_id,
                 text: `✅ **فیلم خوش‌آمدگویی ذخیره شد.**\n\n🔑 **آیدی این فیلم:**\n\`${msg.video.file_id}\`\n\n_(این آیدی رو کپی کن و توی کد config.py، به عنوان DEFAULT_VIDEO_ID بذار تا با ریستارت سرور پاک نشه)_`
@@ -796,7 +839,7 @@ export default {
                 if (r.ok) count++;
               }
               delete adminStates[user_id];
-              await setKV(env, "admin_states", adminStates);
+              await setAdminState(env, user_id, adminStates[user_id]);
               await sendRequest("sendMessage", { chat_id, text: `✅ به ${count} نفر ارسال شد.` });
               return new Response("OK");
             }
@@ -850,7 +893,7 @@ export default {
               }
 
               delete adminStates[user_id];
-              const cleared = await setKV(env, "admin_states", adminStates);
+              const cleared = await setAdminState(env, user_id, adminStates[user_id]);
 
               if (!cleared) {
                 resultText += "\n⚠️ پاک‌سازی وضعیت ارسال ذخیره نشد.";
@@ -1324,7 +1367,7 @@ export default {
           if (!isAdmin(user_id)) return new Response("OK");
           const reportId = data.split("_")[2];
           adminStates[user_id] = { step: "waiting_for_admin_reply", report_id: reportId };
-          await setKV(env, "admin_states", adminStates);
+          await setAdminState(env, user_id, adminStates[user_id]);
           await sendRequest("sendMessage", { chat_id: user_id, text: `📝 **لطفاً پاسخ خود به گزارش #${reportId} را بنویسید:**` });
           return new Response("OK");
         }
@@ -1404,8 +1447,8 @@ export default {
 
         } else if (data === "admin_ban") {
           adminStates[user_id] = { step: "waiting_for_ban_id" };
-          const saved = await setKV(env, "admin_states", adminStates);
-          const check = await getKV(env, "admin_states", {});
+          const saved = await setAdminState(env, user_id, adminStates[user_id]);
+          const check = { [user_id]: await adminStateStore.getAdminState(user_id) };
           if (!saved || check?.[user_id]?.step !== "waiting_for_ban_id") {
             console.error("ADMIN STATE VERIFY FAILED: ban", user_id);
             await sendRequest("sendMessage", {
@@ -1417,8 +1460,8 @@ export default {
           await sendRequest("sendMessage", { chat_id: user_id, text: "🚫 **آیدی عددی کاربر را برای بن کردن بفرستید:**" });
         } else if (data === "admin_unban") {
           adminStates[user_id] = { step: "waiting_for_unban_id" };
-          const saved = await setKV(env, "admin_states", adminStates);
-          const check = await getKV(env, "admin_states", {});
+          const saved = await setAdminState(env, user_id, adminStates[user_id]);
+          const check = { [user_id]: await adminStateStore.getAdminState(user_id) };
           if (!saved || check?.[user_id]?.step !== "waiting_for_unban_id") {
             console.error("ADMIN STATE VERIFY FAILED: unban", user_id);
             await sendRequest("sendMessage", {
@@ -1462,17 +1505,17 @@ export default {
           });
         } else if (data === "admin_broadcast") {
           adminStates[user_id] = { step: "choose_target" };
-          await setKV(env, "admin_states", adminStates);
+          await setAdminState(env, user_id, adminStates[user_id]);
           const kb = JSON.stringify({ inline_keyboard: [[{ text: "پیوی همه", callback_data: "target_pv" }], [{ text: "گروه سمباح B", callback_data: "target_group" }], [{ text: "🌐 همه‌جا", callback_data: "target_all" }]] });
           await sendRequest("sendMessage", { chat_id: user_id, text: "🎯 کجا؟", reply_markup: kb });
         } else if (data === "change_video") {
           adminStates[user_id] = { step: "waiting_for_video" };
-          await setKV(env, "admin_states", adminStates);
+          await setAdminState(env, user_id, adminStates[user_id]);
           await sendRequest("sendMessage", { chat_id: user_id, text: "🎬 **فیلم جدید رو بفرست:**" });
         } else if (data === "target_pv") {
           adminStates[user_id] = { step: "get_text", target: "pv" };
-          const saved = await setKV(env, "admin_states", adminStates);
-          const check = await getKV(env, "admin_states", {});
+          const saved = await setAdminState(env, user_id, adminStates[user_id]);
+          const check = { [user_id]: await adminStateStore.getAdminState(user_id) };
           if (!saved || check?.[user_id]?.step !== "get_text" || check?.[user_id]?.target !== "pv") {
             console.error("ADMIN STATE VERIFY FAILED: broadcast PV", user_id);
             await sendRequest("sendMessage", {
@@ -1488,7 +1531,7 @@ export default {
             target: "sambah_b"
           };
 
-          const saved = await setKV(env, "admin_states", adminStates);
+          const saved = await setAdminState(env, user_id, adminStates[user_id]);
 
           await sendRequest("sendMessage", {
             chat_id: user_id,
@@ -1502,7 +1545,7 @@ export default {
             target: "all"
           };
 
-          const saved = await setKV(env, "admin_states", adminStates);
+          const saved = await setAdminState(env, user_id, adminStates[user_id]);
 
           await sendRequest("sendMessage", {
             chat_id: user_id,
@@ -1520,7 +1563,7 @@ export default {
             return new Response("OK");
           }
           adminStates[user_id] = { step: "get_broadcast_text", target: "sambah_b" };
-          const saved = await setKV(env, "admin_states", adminStates);
+          const saved = await setAdminState(env, user_id, adminStates[user_id]);
           await sendRequest("sendMessage", {
             chat_id: user_id,
             text: saved ? "📝 متن پیام برای گروه سمباح B رو بفرست:" : "❌ ذخیره وضعیت پیام همگانی ناموفق بود."

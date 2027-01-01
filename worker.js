@@ -119,6 +119,27 @@ async function setKV(env, key, val) {
   }
 }
 
+async function getAdminData(env, key, fallback) {
+  try {
+    const store = env.SAMBAH_STATS.getByName("sambah-b");
+    const result = await store.getAdminData(key, fallback);
+    return result && result.ok === false ? fallback : result;
+  } catch (error) {
+    console.error("ADMIN DATA READ FAILED:", key, String(error));
+    return fallback;
+  }
+}
+
+async function setAdminData(env, key, value) {
+  try {
+    const store = env.SAMBAH_STATS.getByName("sambah-b");
+    return await store.setAdminData(key, value);
+  } catch (error) {
+    console.error("ADMIN DATA WRITE FAILED:", key, String(error));
+    return false;
+  }
+}
+
 async function setAdminState(env, userId, state) {
   try {
     const statsObject = env.SAMBAH_STATS.getByName("sambah-b");
@@ -170,12 +191,12 @@ function messageHasLink(msg) {
 async function getLink(env, chatId) {
   const res = await sendRequest("exportChatInviteLink", { chat_id: chatId });
   if (res.ok) {
-    const current = await getKV(env, "current_links", FALLBACK_LINKS);
+    const current = await getAdminData(env, "current_links", FALLBACK_LINKS);
     current[chatId] = res.result;
-    await setKV(env, "current_links", current);
+    await setAdminData(env, "current_links", current);
     return res.result;
   }
-  const current = await getKV(env, "current_links", FALLBACK_LINKS);
+  const current = await getAdminData(env, "current_links", FALLBACK_LINKS);
   return current[chatId] || FALLBACK_LINKS[chatId] || "https://ble.ir/";
 }
 
@@ -321,6 +342,58 @@ export class SambahStats extends DurableObject {
     });
   }
 
+  async migrateLegacyAdminData() {
+    const migrated = await this.ctx.storage.get("admin_data_migrated");
+    if (migrated) return true;
+
+    const keys = [
+      "banned", "muted_users", "users", "reports", "report_counter",
+      "links_locked", "current_links", "video_id"
+    ];
+
+    const legacyData = {};
+    for (const key of keys) {
+      try {
+        const raw = await this.env.BALE_KV.get(key);
+        if (raw !== null && raw !== undefined) {
+          try { legacyData[key] = JSON.parse(raw); }
+          catch { legacyData[key] = raw; }
+        }
+      } catch (error) {
+        console.error("LEGACY ADMIN DATA READ FAILED:", key, String(error));
+        return false;
+      }
+    }
+
+    return await this.ctx.storage.transaction(async (txn) => {
+      if (await txn.get("admin_data_migrated")) return true;
+      for (const [key, value] of Object.entries(legacyData)) {
+        const storageKey = `admin_data:${key}`;
+        if ((await txn.get(storageKey)) === undefined) {
+          await txn.put(storageKey, value);
+        }
+      }
+      await txn.put("admin_data_migrated", true);
+      return true;
+    });
+  }
+
+  async getAdminData(key, fallback) {
+    const migrated = await this.migrateLegacyAdminData();
+    if (!migrated) return { ok: false, reason: "legacy_migration_failed" };
+    const value = await this.ctx.storage.get(`admin_data:${String(key)}`);
+    return value === undefined ? fallback : value;
+  }
+
+  async setAdminData(key, value) {
+    const migrated = await this.migrateLegacyAdminData();
+    if (!migrated) return false;
+    return await this.ctx.storage.transaction(async (txn) => {
+      await txn.put(`admin_data:${String(key)}`, value);
+      return true;
+    });
+  }
+
   async getAdminState(userId) {
     await this.migrateLegacyAdminStates();
     return await this.ctx.storage.get(`admin_state:${String(userId)}`) || null;
@@ -409,18 +482,18 @@ export default {
 
       // ۳. بارگذاری وضعیت‌ها از KV
       const games = await getKV(env, "games", {});
-      const reports = await getKV(env, "reports", {});
-      let reportCounter = await getKV(env, "report_counter", 0);
+      const reports = await getAdminData(env, "reports", {});
+      let reportCounter = await getAdminData(env, "report_counter", 0);
       const adminStateCandidate = String(update.message?.from?.id ?? update.callback_query?.from?.id ?? "");
       const adminStateUserId = BOT_ADMINS.includes(adminStateCandidate) ? adminStateCandidate : "";
       const adminStateStore = env.SAMBAH_STATS.getByName("sambah-b");
       const savedAdminState = adminStateUserId ? await adminStateStore.getAdminState(adminStateUserId) : null;
       const adminStates = adminStateUserId && savedAdminState ? { [adminStateUserId]: savedAdminState } : {};
-      let bannedUsers = await getKV(env, "banned", []);
-      let mutedUsers = await getKV(env, "muted_users", []);
+      let bannedUsers = await getAdminData(env, "banned", []);
+      let mutedUsers = await getAdminData(env, "muted_users", []);
       if (!Array.isArray(mutedUsers)) mutedUsers = [];
-      const usersDB = await getKV(env, "users", {});
-      const linksLocked = await getKV(env, "links_locked", false);
+      const usersDB = await getAdminData(env, "users", {});
+      const linksLocked = await getAdminData(env, "links_locked", false);
 
       const isAdmin = (uid) => BOT_ADMINS.includes(String(uid));
       const isBanned = (uid) => bannedUsers.includes(String(uid));
@@ -659,7 +732,7 @@ export default {
 
         if (!msg.from?.is_bot) {
           usersDB[user_id] = user_name;
-          await setKV(env, "users", usersDB);
+          await setAdminData(env, "users", usersDB);
         }
 
         // ===== PV =====
@@ -674,8 +747,8 @@ export default {
             reportCounter++;
             const report_id = String(reportCounter);
             reports[report_id] = { sender_id: user_id, sender_name: user_name, text: msg.text };
-            await setKV(env, "reports", reports);
-            await setKV(env, "report_counter", reportCounter);
+            await setAdminData(env, "reports", reports);
+            await setAdminData(env, "report_counter", reportCounter);
             await env.BALE_KV.delete(`waiting_report_${user_id}`);
             for (const admin of BOT_ADMINS) {
               await sendRequest("sendMessage", {
@@ -784,7 +857,7 @@ export default {
                 bannedUsers.push(target);
               }
 
-              const saved = await setKV(env, "banned", bannedUsers);
+              const saved = await setAdminData(env, "banned", bannedUsers);
 
               if (saved !== true) {
                 await sendRequest("sendMessage", {
@@ -825,7 +898,7 @@ export default {
                 id => String(id) !== target
               );
 
-              const saved = await setKV(env, "banned", bannedUsers);
+              const saved = await setAdminData(env, "banned", bannedUsers);
 
               if (saved !== true) {
                 await sendRequest("sendMessage", {
@@ -852,7 +925,7 @@ export default {
               return new Response("OK");
             }
             if (st.step === "waiting_for_video" && msg.video) {
-              await env.BALE_KV.put("video_id", msg.video.file_id);
+              await setAdminData(env, "video_id", msg.video.file_id);
               delete adminStates[user_id];
               await deleteAdminState(env, user_id);
               await sendRequest("sendMessage", {
@@ -1048,7 +1121,7 @@ export default {
                 );
               }
 
-              await setKV(env, "muted_users", mutedUsers);
+              await setAdminData(env, "muted_users", mutedUsers);
 
               await sendRequest("sendMessage", {
                 chat_id,
@@ -1287,7 +1360,7 @@ export default {
           if (text.includes("باطل کردن لینک") && chat_id === CHAT_ID_SAMBAH_B) {
             if (!isAdmin(user_id)) return new Response("OK");
             await sendRequest("sendMessage", { chat_id, text: "⏳ در حال باطل کردن لینک‌ها..." });
-            const current = await getKV(env, "current_links", FALLBACK_LINKS);
+            const current = await getAdminData(env, "current_links", FALLBACK_LINKS);
             let report = "🔗 **گزارش:**\n\n";
             for (const c_id in CHATS_INFO) {
               if (current[c_id]) {
@@ -1301,7 +1374,7 @@ export default {
                 report += `❌ **${CHATS_INFO[c_id]}**\nدلیل: ${res_new.description || "نامشخص"}\n\n`;
               }
             }
-            await setKV(env, "current_links", current);
+            await setAdminData(env, "current_links", current);
             await sendRequest("sendMessage", { chat_id: user_id, text: report, parse_mode: "Markdown" });
             await sendRequest("sendMessage", { chat_id, text: "✅ **گزارش ارسال شد.**", parse_mode: "Markdown" });
             return new Response("OK");
@@ -1517,7 +1590,7 @@ export default {
             await sendRequest("sendMessage", { chat_id: user_id, text: "✅ جغدی یافت نشد." });
           }
         } else if (data === "lock_links") {
-          const saved = await setKV(env, "links_locked", true);
+          const saved = await setAdminData(env, "links_locked", true);
           await sendRequest("sendMessage", {
             chat_id: user_id,
             text: saved === true
@@ -1525,7 +1598,7 @@ export default {
               : "❌ ذخیره قفل لینک ناموفق بود."
           });
         } else if (data === "unlock_links") {
-          const saved = await setKV(env, "links_locked", false);
+          const saved = await setAdminData(env, "links_locked", false);
           await sendRequest("sendMessage", {
             chat_id: user_id,
             text: saved === true

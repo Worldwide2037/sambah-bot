@@ -118,6 +118,39 @@ async function setKV(env, key, val) {
   }
 }
 
+async function recordSambahActivity(env, msg, kind = "message") {
+  const key = "sambah_b_activity_v1";
+  const stats = await getKV(env, key, {
+    started_at: new Date().toISOString(),
+    total_messages: 0,
+    text: 0, photo: 0, video: 0, gif: 0, sticker: 0,
+    voice: 0, audio: 0, document: 0, video_note: 0,
+    contact: 0, location: 0, links: 0,
+    members_joined: 0, members_left: 0
+  });
+  if (kind === "joined") {
+    stats.members_joined = Number(stats.members_joined || 0) + 1;
+  } else if (kind === "left") {
+    stats.members_left = Number(stats.members_left || 0) + 1;
+  } else {
+    stats.total_messages = Number(stats.total_messages || 0) + 1;
+    if (msg.text) stats.text = Number(stats.text || 0) + 1;
+    if (msg.photo) stats.photo = Number(stats.photo || 0) + 1;
+    if (msg.video) stats.video = Number(stats.video || 0) + 1;
+    if (msg.animation) stats.gif = Number(stats.gif || 0) + 1;
+    if (msg.sticker) stats.sticker = Number(stats.sticker || 0) + 1;
+    if (msg.voice) stats.voice = Number(stats.voice || 0) + 1;
+    if (msg.audio) stats.audio = Number(stats.audio || 0) + 1;
+    if (msg.document) stats.document = Number(stats.document || 0) + 1;
+    if (msg.video_note) stats.video_note = Number(stats.video_note || 0) + 1;
+    if (msg.contact) stats.contact = Number(stats.contact || 0) + 1;
+    if (msg.location || msg.venue) stats.location = Number(stats.location || 0) + 1;
+    if (messageHasLink(msg)) stats.links = Number(stats.links || 0) + 1;
+  }
+  await setKV(env, key, stats);
+  return stats;
+}
+
 function isLinkTimeBlocked() {
   const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Tehran" }));
   const hour = now.getHours();
@@ -343,6 +376,11 @@ export default {
       if (update.message?.new_chat_members) {
         const msg = update.message;
         const chat_id = String(msg.chat.id);
+        if (chat_id === CHAT_ID_SAMBAH_B) {
+          for (const member of msg.new_chat_members) {
+            if (!member.is_bot) await recordSambahActivity(env, msg, "joined");
+          }
+        }
 
         if (!ALLOWED_CHATS.includes(chat_id)) {
           await sendRequest("leaveChat", { chat_id });
@@ -401,6 +439,9 @@ export default {
         String(update.message.chat.id) === CHAT_ID_SAMBAH_B
       ) {
         const member = update.message.left_chat_member;
+        if (!member.is_bot) {
+          await recordSambahActivity(env, update.message, "left");
+        }
 
         if (!member.is_bot) {
           const userName = member.first_name || "دوست عزیز";
@@ -474,6 +515,10 @@ export default {
           }
         }
 
+
+        if (chat_id === CHAT_ID_SAMBAH_B) {
+          await recordSambahActivity(env, msg);
+        }
 
         // Link moderation: Sambah B only; admins are exempt
         if (
@@ -1034,7 +1079,7 @@ export default {
         if (msg.text) {
           const text = msg.text.trim();
 
-          // آمار گروه سمباح B؛ فقط برای ادمین‌های مجاز
+          // آمار گروه سمباح B؛ فقط برای ادمین‌های واقعی گروه
           if (text === "آمار" && chat_id === CHAT_ID_SAMBAH_B) {
             const requesterRole = await sendRequest("getChatMember", {
               chat_id: CHAT_ID_SAMBAH_B,
@@ -1043,36 +1088,45 @@ export default {
             const requesterStatus = String(requesterRole?.result?.status || "").toLowerCase();
             const isGroupAdmin = requesterRole?.ok === true &&
               (requesterStatus === "administrator" || requesterStatus === "creator");
-
             if (!isGroupAdmin) return new Response("OK");
 
             const memberCountResult = await sendRequest("getChatMembersCount", {
               chat_id: CHAT_ID_SAMBAH_B
             });
-
             const memberCount = memberCountResult?.ok === true &&
               Number.isFinite(Number(memberCountResult.result))
               ? Number(memberCountResult.result)
               : null;
-
+            const activity = await getKV(env, "sambah_b_activity_v1", {});
             const totalUsers = Object.keys(usersDB || {}).length;
             const bannedRegistered = Object.keys(usersDB || {})
               .filter(uid => bannedUsers.includes(String(uid))).length;
-            const freeUsers = Math.max(0, totalUsers - bannedRegistered);
-            const totalTickets = Object.keys(reports || {}).length;
-            const totalBanned = Array.isArray(bannedUsers) ? bannedUsers.length : 0;
-            const totalMuted = Array.isArray(mutedUsers) ? mutedUsers.length : 0;
 
-            const statsText = `📊 **آمار گروه سمباح B**
+            const statsText = `📊 **گزارش فعالیت گروه سمباح B**
 
-👥 تعداد اعضای فعلی گروه: ${memberCount === null ? "نامشخص (خطای دریافت از بله)" : memberCount}
+👥 اعضای فعلی: ${memberCount === null ? "نامشخص" : memberCount}
+💬 کل پیام‌های ثبت‌شده: ${activity.total_messages || 0}
+
+📝 متن: ${activity.text || 0}
+🖼 عکس: ${activity.photo || 0}
+🎬 ویدئو: ${activity.video || 0}
+🎞 گیف: ${activity.gif || 0}
+🎭 استیکر: ${activity.sticker || 0}
+🎤 پیام صوتی: ${activity.voice || 0}
+🎵 فایل صوتی: ${activity.audio || 0}
+📎 فایل و سند: ${activity.document || 0}
+⭕ ویدئوی گرد: ${activity.video_note || 0}
+👤 مخاطب: ${activity.contact || 0}
+📍 موقعیت مکانی: ${activity.location || 0}
+🔗 پیام‌های دارای لینک: ${activity.links || 0}
+
+➕ اعضای واردشده: ${activity.members_joined || 0}
+➖ اعضای خارج‌شده: ${activity.members_left || 0}
+
 🗃 کاربران ثبت‌شده در ربات: ${totalUsers}
-✅ کاربران آزاد ثبت‌شده: ${freeUsers}
-🚫 کاربران بن‌شده ثبت‌شده: ${bannedRegistered}
-📛 کل شناسه‌های بن: ${totalBanned}
-🔇 کاربران دارای سکوت: ${totalMuted}
-📩 تعداد تیکت‌های ثبت‌شده: ${totalTickets}
-👑 مدیران مجاز ربات: ${BOT_ADMINS.length}`;
+🚫 بن‌شده‌های ثبت‌شده: ${bannedRegistered}
+
+⏱ شروع ثبت آمار: ${activity.started_at ? new Date(activity.started_at).toLocaleString("fa-IR", { timeZone: "Asia/Tehran" }) : "از اولین فعالیت ثبت‌شده"}`;
 
             await sendRequest("sendMessage", {
               chat_id: CHAT_ID_SAMBAH_B,

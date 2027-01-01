@@ -795,21 +795,45 @@ export default {
           "لف",
           "دعوت",
           "سکوت",
-          "رفع سکوت"
+          "رفع سکوت",
+          "لغو سکوت"
         ];
 
         if (
           chat_id === CHAT_ID_SAMBAH_B &&
-          isAdmin(user_id) &&
           msg.text &&
           groupCommandAliases.includes(msg.text.trim())
         ) {
+          const groupAdminResult = isAdmin(user_id)
+            ? { ok: true, result: { status: "administrator" } }
+            : await sendRequest("getChatMember", {
+                chat_id: CHAT_ID_SAMBAH_B,
+                user_id
+              });
+          const groupAdminStatus = String(
+            groupAdminResult?.result?.status ||
+            groupAdminResult?.result?.role ||
+            ""
+          ).toLowerCase();
+          const commandAllowed = isAdmin(user_id) ||
+            (groupAdminResult?.ok === true &&
+              ["creator", "administrator", "owner", "admin"].includes(groupAdminStatus));
+
+          if (!commandAllowed) {
+            await sendRequest("sendMessage", {
+              chat_id,
+              text: "⛔ این دستور فقط برای مدیران گروه سمباح B فعال است."
+            });
+            return new Response("OK");
+          }
           const command = msg.text.trim();
           const replied = msg.reply_to_message;
 
           // Support normal messages and system member-removal messages
           const targetUser =
             replied?.from ||
+            replied?.from_user ||
+            replied?.author ||
             replied?.left_chat_member ||
             replied?.new_chat_members?.[0] ||
             null;
@@ -828,7 +852,7 @@ export default {
 
           // SAMBAH_PERMANENT_MUTE_V1
           // Permanent mute and unmute for Sambah B
-          if (command === "سکوت" || command === "رفع سکوت") {
+          if (command === "سکوت" || command === "رفع سکوت" || command === "لغو سکوت") {
 
             if (isAdmin(targetId)) {
               await sendRequest("sendMessage", {
@@ -844,16 +868,14 @@ export default {
               ? {
                   can_send_messages: false,
                   can_send_media_messages: false,
-                  can_send_polls: false,
-                  can_send_other_messages: false,
-                  can_add_web_page_previews: false
+                  can_send_link_message: false,
+                  can_send_forwarded_message: false
                 }
               : {
                   can_send_messages: true,
                   can_send_media_messages: true,
-                  can_send_polls: true,
-                  can_send_other_messages: true,
-                  can_add_web_page_previews: true
+                  can_send_link_message: true,
+                  can_send_forwarded_message: true
                 };
 
             const muteResult = await sendRequest("restrictChatMember", {
@@ -935,98 +957,53 @@ export default {
 
           // Always export a fresh Sambah B invite link.
 // Never use a saved or fallback link for this command.
-            const previousInvite = await getKV(
-              env,
-              "sambah_b_primary_invite",
-              ""
-            );
+            const inviteResult = await sendRequest("createChatInviteLink", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              member_limit: 1,
+              name: "Sambah B Invite"
+            });
 
-            if (typeof previousInvite === "string" && previousInvite) {
-              const revokeResult = await sendRequest(
-                "revokeChatInviteLink",
-                {
-                  chat_id: CHAT_ID_SAMBAH_B,
-                  invite_link: previousInvite
-                }
-              );
+            const rawInviteLink =
+              inviteResult?.result?.invite_link ||
+              inviteResult?.result?.inviteLink ||
+              (typeof inviteResult?.result === "string" ? inviteResult.result : "");
 
-              if (!revokeResult?.ok) {
-                await sendRequest("sendMessage", {
-                  chat_id,
-                  text: `❌ باطل‌سازی لینک قبلی ناموفق بود. لینک تازه ساخته نشد.\nدلیل: ${revokeResult?.description || revokeResult?.error || "خطای نامشخص"}`
-                });
-                return new Response("OK");
-              }
-            }
-
-            const freshResult = await sendRequest(
-              "exportChatInviteLink",
-              { chat_id: CHAT_ID_SAMBAH_B }
-            );
-
-            const inviteLink = freshResult?.ok &&
-              typeof freshResult.result === "string" &&
-              /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(freshResult.result)
-                ? freshResult.result
+            const inviteLink = typeof rawInviteLink === "string" &&
+              /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(rawInviteLink)
+                ? rawInviteLink
                 : "";
 
             if (!inviteLink) {
-              const apiReason = freshResult?.description ||
-                freshResult?.error || "بدون توضیح";
-              const resultType = typeof freshResult?.result;
-              const resultIsString = resultType === "string";
-              const formatOK = resultIsString &&
-                /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(freshResult.result);
-
               await sendRequest("sendMessage", {
                 chat_id,
-                text: `❌ خطای دریافت لینک تازه\nAPI ok: ${String(freshResult?.ok)}\nدلیل API: ${apiReason}\nنوع نتیجه: ${resultType}\nفرمت لینک معتبر: ${formatOK}\nنتیجه خام: ${String(freshResult?.result).slice(0, 300)}`
+                text: `❌ ساخت لینک دعوت یک‌بارمصرف ناموفق بود.\nدلیل: ${inviteResult?.description || inviteResult?.error || "پاسخ نامعتبر از API بله"}`
               });
-
               return new Response("OK");
             }
 
-            // Update KV cache only after successful fresh export.
-            const currentLinks = await getKV(
-              env,
-              "current_links",
-              FALLBACK_LINKS
-            );
-
-            currentLinks[CHAT_ID_SAMBAH_B] = inviteLink;
-            await setKV(env, "current_links", currentLinks);
-            await setKV(env, "sambah_b_primary_invite", inviteLink);
-
             const pvResult = await sendRequest("sendMessage", {
               chat_id: targetId,
-              text: `سلام ✨\n\nبرای ورود به گروه سمباح B از لینک زیر استفاده کن:\n${inviteLink}`
+              text: `سلام ✨\n\nبرای ورود به گروه سمباح B از لینک اختصاصی زیر استفاده کن. این لینک فقط برای یک عضویت معتبر است:\n${inviteLink}`
             });
 
-            if (pvResult.ok) {
+            if (pvResult?.ok) {
               await sendRequest("sendMessage", {
                 chat_id,
-                text: `✅ لینک دعوت برای [کاربر ${targetId}](uid:${targetId}) در PV ارسال شد.\n\n🔗 [مشاهده لینک دعوت](${inviteLink})`
+                text: `✅ لینک دعوت یک‌بارمصرف برای کاربر ${targetUser.first_name || targetId} در پیام خصوصی ارسال شد.`
               });
             } else {
-              const errorText = String(
-                pvResult.description ||
-                pvResult.error ||
-                "خطای نامشخص"
-              ).toLowerCase();
-
-              const notStarted =
-                errorText.includes("chat not found") ||
-                errorText.includes("user hasn't started") ||
-                errorText.includes("user has not started") ||
-                errorText.includes("bot can't initiate conversation") ||
-                errorText.includes("bot cannot initiate conversation");
-
-              await sendRequest("sendMessage", {
+              const fallbackResult = await sendRequest("sendMessage", {
                 chat_id,
-                text: notStarted
-                  ? "❌ این کاربر هنوز ربات را استارت نکرده است؛ ابتدا باید ربات را Start کند."
-                  : `⚠️ ارسال پیام خصوصی ناموفق بود.\nجزئیات: ${pvResult.description || pvResult.error || "خطای نامشخص"}`
+                reply_to_message_id: msg.message_id,
+                text: `⚠️ ارسال خصوصی به کاربر ممکن نشد؛ لینک یک‌بارمصرف را برای ارسال دستی دریافت کن:\n${inviteLink}`
               });
+
+              if (!fallbackResult?.ok) {
+                await sendRequest("sendMessage", {
+                  chat_id,
+                  text: `❌ لینک ساخته شد اما ارسال آن ناموفق بود. خطا: ${fallbackResult?.description || fallbackResult?.error || "نامشخص"}`
+                });
+              }
             }
 
             return new Response("OK");

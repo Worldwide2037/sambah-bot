@@ -1036,7 +1036,15 @@ export default {
 
           // آمار گروه سمباح B؛ فقط برای ادمین‌های مجاز
           if (text === "آمار" && chat_id === CHAT_ID_SAMBAH_B) {
-            if (!isAdmin(user_id)) return new Response("OK");
+            const requesterRole = await sendRequest("getChatMember", {
+              chat_id: CHAT_ID_SAMBAH_B,
+              user_id
+            });
+            const requesterStatus = String(requesterRole?.result?.status || "").toLowerCase();
+            const isGroupAdmin = requesterRole?.ok === true &&
+              (requesterStatus === "administrator" || requesterStatus === "creator");
+
+            if (!isGroupAdmin) return new Response("OK");
 
             const memberCountResult = await sendRequest("getChatMembersCount", {
               chat_id: CHAT_ID_SAMBAH_B

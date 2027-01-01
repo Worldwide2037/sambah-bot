@@ -863,15 +863,23 @@ export default {
             }
 
             const shouldMute = command === "سکوت";
+            const numericTargetId = Number(targetId);
+            const numericGroupId = Number(CHAT_ID_SAMBAH_B);
 
-            // Bale Bot API expects permission flags as top-level parameters.
+            if (!Number.isSafeInteger(numericTargetId) || !Number.isSafeInteger(numericGroupId)) {
+              await sendRequest("sendMessage", {
+                chat_id,
+                text: "❌ شناسه گروه یا کاربر معتبر نیست؛ عملیات سکوت انجام نشد."
+              });
+              return new Response("OK");
+            }
+
+            // Bale expects numeric IDs; use the core documented permission flags.
             const muteResult = await sendRequest("restrictChatMember", {
-              chat_id: CHAT_ID_SAMBAH_B,
-              user_id: targetId,
+              chat_id: numericGroupId,
+              user_id: numericTargetId,
               can_send_messages: !shouldMute,
-              can_send_media_messages: !shouldMute,
-              can_send_link_message: !shouldMute,
-              can_send_forwarded_message: !shouldMute
+              can_send_media_messages: !shouldMute
             });
 
             if (muteResult?.ok) {
@@ -945,28 +953,51 @@ export default {
             return new Response("OK");
           }
 
-          // Always export a fresh Sambah B invite link.
-// Never use a saved or fallback link for this command.
+          // Create a one-member invite link; never fall back to a reusable public link.
             const inviteResult = await sendRequest("createChatInviteLink", {
-              chat_id: CHAT_ID_SAMBAH_B,
-              member_limit: 1,
-              name: "Sambah B Invite"
+              chat_id: Number(CHAT_ID_SAMBAH_B),
+              member_limit: 1
             });
 
-            const rawInviteLink =
-              inviteResult?.result?.invite_link ||
-              inviteResult?.result?.inviteLink ||
-              (typeof inviteResult?.result === "string" ? inviteResult.result : "");
+            const invitePayload = inviteResult?.result ?? inviteResult;
+            const inviteCandidates = [
+              invitePayload?.invite_link,
+              invitePayload?.inviteLink,
+              inviteResult?.invite_link,
+              inviteResult?.inviteLink,
+              typeof invitePayload === "string" ? invitePayload : ""
+            ].filter(value => typeof value === "string" && value.trim());
 
-            const inviteLink = typeof rawInviteLink === "string" &&
-              /^https?:\/\/(?:www\.)?ble\.ir\/join\/[A-Za-z0-9_-]+(?:[?#].*)?$/i.test(rawInviteLink)
-                ? rawInviteLink
-                : "";
+            let rawInviteLink = inviteCandidates[0] || "";
+            if (!rawInviteLink && invitePayload && typeof invitePayload === "object") {
+              const serializedInvite = JSON.stringify(invitePayload);
+              const marker = serializedInvite.toLowerCase().indexOf("https://ble.ir/");
+              if (marker >= 0) {
+                rawInviteLink = serializedInvite.slice(marker).split('"')[0].split("\\")[0].split(" ")[0];
+              }
+            }
 
-            if (!inviteLink) {
+            rawInviteLink = String(rawInviteLink).trim().replace(/[),.;]+$/, "");
+            let inviteLink = "";
+            try {
+              const parsedInvite = new URL(rawInviteLink.startsWith("ble.ir/") ? "https://" + rawInviteLink : rawInviteLink);
+              if ((parsedInvite.protocol === "https:" || parsedInvite.protocol === "http:") &&
+                  parsedInvite.hostname.toLowerCase() === "ble.ir" &&
+                  parsedInvite.pathname !== "/") {
+                inviteLink = parsedInvite.href;
+              }
+            } catch {}
+
+            if (!inviteResult?.ok || !inviteLink) {
+              const resultKeys = invitePayload && typeof invitePayload === "object"
+                ? Object.keys(invitePayload).join(", ") || "بدون فیلد"
+                : typeof invitePayload;
+              const failureReason = inviteResult?.description ||
+                inviteResult?.error ||
+                (inviteResult?.ok ? "API موفق بود اما لینک در پاسخ پیدا نشد؛ فیلدهای پاسخ: " + resultKeys : "پاسخ نامشخص از API بله");
               await sendRequest("sendMessage", {
                 chat_id,
-                text: `❌ ساخت لینک دعوت یک‌بارمصرف ناموفق بود.\nدلیل: ${inviteResult?.description || inviteResult?.error || "پاسخ نامعتبر از API بله"}`
+                text: `❌ ساخت لینک دعوت یک‌بارمصرف ناموفق بود.\\nدلیل: ${failureReason}`
               });
               return new Response("OK");
             }

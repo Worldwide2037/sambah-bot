@@ -517,20 +517,33 @@ export default {
         return new Response("Invalid JSON", { status: 400 });
       }
 
-      // ۳. بارگذاری وضعیت‌ها از KV
-      const games = await getKV(env, "games", {});
-      const reports = await getAdminData(env, "reports", {});
-      let reportCounter = await getAdminData(env, "report_counter", 0);
+      // ۳. بارگذاری هم‌زمان وضعیت‌ها برای کاهش زمان پاسخ‌گویی
       const adminStateCandidate = String(update.message?.from?.id ?? update.callback_query?.from?.id ?? "");
       const adminStateUserId = BOT_ADMINS.includes(adminStateCandidate) ? adminStateCandidate : "";
       const adminStateStore = env.SAMBAH_STATS?.getByName?.("sambah-b") ?? null;
-      const savedAdminState = adminStateUserId ? await adminStateStore.getAdminState(adminStateUserId) : null;
+      const [
+        games,
+        reports,
+        reportCounterValue,
+        savedAdminState,
+        bannedUsersValue,
+        mutedUsersValue,
+        usersDB,
+        linksLocked
+      ] = await Promise.all([
+        getKV(env, "games", {}),
+        getAdminData(env, "reports", {}),
+        getAdminData(env, "report_counter", 0),
+        adminStateUserId ? adminStateStore.getAdminState(adminStateUserId) : Promise.resolve(null),
+        getAdminData(env, "banned", []),
+        getAdminData(env, "muted_users", []),
+        getAdminData(env, "users", {}),
+        getAdminData(env, "links_locked", false)
+      ]);
+      let reportCounter = reportCounterValue;
       const adminStates = adminStateUserId && savedAdminState ? { [adminStateUserId]: savedAdminState } : {};
-      let bannedUsers = await getAdminData(env, "banned", []);
-      let mutedUsers = await getAdminData(env, "muted_users", []);
-      if (!Array.isArray(mutedUsers)) mutedUsers = [];
-      const usersDB = await getAdminData(env, "users", {});
-      const linksLocked = await getAdminData(env, "links_locked", false);
+      let bannedUsers = bannedUsersValue;
+      let mutedUsers = Array.isArray(mutedUsersValue) ? mutedUsersValue : [];
 
       const isAdmin = (uid) => BOT_ADMINS.includes(String(uid));
       const isBanned = (uid) => bannedUsers.includes(String(uid));

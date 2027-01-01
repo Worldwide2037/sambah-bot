@@ -501,7 +501,7 @@ export default {
       let reportCounter = await getAdminData(env, "report_counter", 0);
       const adminStateCandidate = String(update.message?.from?.id ?? update.callback_query?.from?.id ?? "");
       const adminStateUserId = BOT_ADMINS.includes(adminStateCandidate) ? adminStateCandidate : "";
-      const adminStateStore = env.SAMBAH_STATS.getByName("sambah-b");
+      const adminStateStore = env.SAMBAH_STATS?.getByName?.("sambah-b") ?? null;
       const savedAdminState = adminStateUserId ? await adminStateStore.getAdminState(adminStateUserId) : null;
       const adminStates = adminStateUserId && savedAdminState ? { [adminStateUserId]: savedAdminState } : {};
       let bannedUsers = await getAdminData(env, "banned", []);
@@ -1581,7 +1581,7 @@ export default {
         } else if (data === "admin_ban") {
           adminStates[user_id] = { step: "waiting_for_ban_id" };
           const saved = await setAdminState(env, user_id, adminStates[user_id]);
-          const check = { [user_id]: await adminStateStore.getAdminState(user_id) };
+          const check = { [user_id]: adminStateStore ? await adminStateStore.getAdminState(user_id) : null };
           if (!saved || check?.[user_id]?.step !== "waiting_for_ban_id") {
             console.error("ADMIN STATE VERIFY FAILED: ban", user_id);
             await sendRequest("sendMessage", {
@@ -1594,7 +1594,7 @@ export default {
         } else if (data === "admin_unban") {
           adminStates[user_id] = { step: "waiting_for_unban_id" };
           const saved = await setAdminState(env, user_id, adminStates[user_id]);
-          const check = { [user_id]: await adminStateStore.getAdminState(user_id) };
+          const check = { [user_id]: adminStateStore ? await adminStateStore.getAdminState(user_id) : null };
           if (!saved || check?.[user_id]?.step !== "waiting_for_unban_id") {
             console.error("ADMIN STATE VERIFY FAILED: unban", user_id);
             await sendRequest("sendMessage", {
@@ -1648,7 +1648,7 @@ export default {
         } else if (data === "target_pv") {
           adminStates[user_id] = { step: "get_text", target: "pv" };
           const saved = await setAdminState(env, user_id, adminStates[user_id]);
-          const check = { [user_id]: await adminStateStore.getAdminState(user_id) };
+          const check = { [user_id]: adminStateStore ? await adminStateStore.getAdminState(user_id) : null };
           if (!saved || check?.[user_id]?.step !== "get_text" || check?.[user_id]?.target !== "pv") {
             console.error("ADMIN STATE VERIFY FAILED: broadcast PV", user_id);
             await sendRequest("sendMessage", {

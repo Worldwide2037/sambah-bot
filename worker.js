@@ -1165,13 +1165,13 @@ export default {
             const muteResult = await sendRequest("restrictChatMember", {
               chat_id: numericGroupId,
               user_id: numericTargetId,
-              permissions: JSON.stringify({
+              permissions: {
                 can_send_messages: permission,
                 can_send_media_messages: permission,
                 can_send_link_message: permission,
                 can_send_forwarded_message: permission,
                 can_reply_to_story: permission
-              })
+              }
             });
 
             if (muteResult?.ok) {

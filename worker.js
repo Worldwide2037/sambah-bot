@@ -864,24 +864,14 @@ export default {
 
             const shouldMute = command === "سکوت";
 
-            const permissions = shouldMute
-              ? {
-                  can_send_messages: false,
-                  can_send_media_messages: false,
-                  can_send_link_message: false,
-                  can_send_forwarded_message: false
-                }
-              : {
-                  can_send_messages: true,
-                  can_send_media_messages: true,
-                  can_send_link_message: true,
-                  can_send_forwarded_message: true
-                };
-
+            // Bale Bot API expects permission flags as top-level parameters.
             const muteResult = await sendRequest("restrictChatMember", {
               chat_id: CHAT_ID_SAMBAH_B,
               user_id: targetId,
-              permissions
+              can_send_messages: !shouldMute,
+              can_send_media_messages: !shouldMute,
+              can_send_link_message: !shouldMute,
+              can_send_forwarded_message: !shouldMute
             });
 
             if (muteResult?.ok) {
